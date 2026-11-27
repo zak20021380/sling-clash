@@ -99,35 +99,318 @@
       pointer-events: auto;
     }
 
-    /* Custom Troop Card Styling */
+    /* ============================================================
+       TROOP MINI-CARDS — Compact Tactical Dock (66px tall)
+       ============================================================ */
     .troop-card {
       position: relative;
-      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.14s ease, box-shadow 0.14s ease;
       touch-action: none;
       cursor: grab;
+      transition:
+        transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+        filter 0.16s ease,
+        opacity 0.16s ease,
+        box-shadow 0.16s ease,
+        border-color 0.16s ease;
     }
     .troop-card:active {
       cursor: grabbing;
     }
-    .troop-card.selected-card {
-      transform: translateY(-10px) scale(1.05);
-      box-shadow: 0 0 0 3px #38bdf8, 0 12px 24px -4px rgba(14, 165, 233, 0.65);
-    }
-    .troop-card.disabled-card {
-      filter: grayscale(0.85) brightness(0.68);
-      opacity: 0.82;
-    }
-    .troop-card.ready-card:hover {
-      transform: translateY(-4px);
+
+    .mini-card {
+      height: 66px;
+      max-height: 68px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 3px;
+      padding: 4px 4px 7px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1.5px solid rgba(148, 163, 184, 0.24);
+      background:
+        radial-gradient(120% 85% at 50% 0%, var(--accent-soft, rgba(148, 163, 184, 0.16)) 0%, rgba(2, 6, 23, 0) 72%),
+        linear-gradient(168deg, rgba(30, 41, 59, 0.94) 0%, rgba(2, 6, 23, 0.97) 100%);
+      box-shadow:
+        0 8px 16px -8px rgba(0, 0, 0, 0.95),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
     }
 
-    /* Shimmer animation for full elixir bar */
-    @keyframes pulseGlow {
-      0%, 100% { filter: drop-shadow(0 0 6px rgba(217, 70, 239, 0.65)); }
-      50% { filter: drop-shadow(0 0 14px rgba(240, 171, 252, 0.95)); }
+    /* Elixir cost badge pinned to the top-right corner */
+    .mini-cost {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 24px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 3;
+      border-radius: 0 12px 0 11px;
+      background: linear-gradient(160deg, #c026d3 0%, #a855f7 55%, #6b21a8 100%);
+      box-shadow:
+        0 0 10px rgba(217, 70, 239, 0.75),
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        inset 0 -1px 2px rgba(59, 7, 100, 0.6);
     }
-    .elixir-glow {
-      animation: pulseGlow 2s infinite ease-in-out;
+    .mini-cost span {
+      font-family: 'Russo One', sans-serif;
+      font-size: 11px;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(59, 7, 100, 0.95);
+      transform: translateY(-0.5px);
+    }
+
+    .mini-icon {
+      flex: 1 1 auto;
+      width: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      filter:
+        drop-shadow(0 2px 4px rgba(0, 0, 0, 0.75))
+        drop-shadow(0 0 7px var(--accent-glow, rgba(148, 163, 184, 0.4)));
+    }
+    .mini-icon svg {
+      width: 34px;
+      height: 34px;
+    }
+
+    .mini-name {
+      z-index: 2;
+      font-family: 'Russo One', sans-serif;
+      font-size: 10.5px;
+      letter-spacing: 0.12em;
+      line-height: 1;
+      text-align: center;
+      white-space: nowrap;
+      color: #f8fafc;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+
+    /* Per-troop accent palette */
+    .accent-scout {
+      --accent: #34d399;
+      --accent-glow: rgba(52, 211, 153, 0.55);
+      --accent-soft: rgba(16, 185, 129, 0.22);
+      --accent-line: rgba(52, 211, 153, 0.4);
+    }
+    .accent-bruiser {
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.55);
+      --accent-soft: rgba(14, 165, 233, 0.22);
+      --accent-line: rgba(56, 189, 248, 0.4);
+    }
+    .accent-golem {
+      --accent: #fbbf24;
+      --accent-glow: rgba(251, 191, 36, 0.5);
+      --accent-soft: rgba(245, 158, 11, 0.2);
+      --accent-line: rgba(251, 191, 36, 0.38);
+    }
+
+    /* State: affordable / selected / unaffordable */
+    .troop-card.ready-card {
+      border-color: var(--accent-line);
+    }
+    .troop-card.ready-card:hover:not(.selected-card) {
+      transform: translateY(-3px);
+    }
+    .troop-card.selected-card {
+      transform: translateY(-4px);
+      border-color: var(--accent);
+      box-shadow:
+        0 0 0 1.5px var(--accent),
+        0 0 22px -2px var(--accent-glow),
+        0 14px 24px -10px rgba(0, 0, 0, 0.95);
+    }
+    .troop-card.disabled-card {
+      filter: grayscale(0.92) brightness(0.58);
+      opacity: 0.72;
+    }
+    .troop-card.disabled-card .mini-cost {
+      box-shadow:
+        0 0 4px rgba(217, 70, 239, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    /* ============================================================
+       COMMANDER STRIP — Slim Glassmorphic HP + Elixir (44px max)
+       pointer-events: none so downward slingshot drags pass through
+       ============================================================ */
+    .commander-strip {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      height: 44px;
+      max-height: 44px;
+      padding: 3px 5px;
+      border-radius: 14px;
+      overflow: hidden;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.72) 0%, rgba(2, 6, 23, 0.88) 100%);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      box-shadow:
+        0 10px 26px -14px rgba(0, 0, 0, 0.95),
+        inset 0 1px 0 rgba(255, 255, 255, 0.09),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(14px) saturate(150%);
+      -webkit-backdrop-filter: blur(14px) saturate(150%);
+    }
+
+    /* --- Top slim bar: Royal Blue Commander HP (16px) --- */
+    .commander-hp {
+      position: relative;
+      flex: 0 0 16px;
+      height: 16px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #070d1a 0%, #0f1b30 100%);
+      box-shadow:
+        inset 0 1px 3px rgba(0, 0, 0, 0.95),
+        inset 0 0 0 1px rgba(59, 130, 246, 0.3);
+    }
+    .commander-hp-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #1d3fae 0%, #2563eb 42%, #3b82f6 72%, #38bdf8 100%);
+      box-shadow:
+        0 0 10px rgba(56, 189, 248, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        inset 0 -2px 4px rgba(2, 6, 23, 0.45);
+      transition: width 0.16s ease-out;
+    }
+    .commander-hp-fill::after {
+      content: '';
+      position: absolute;
+      inset: 1px 1px auto 1px;
+      height: 45%;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0));
+      pointer-events: none;
+    }
+    .commander-hp-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Chakra Petch', sans-serif;
+      font-weight: 700;
+      font-size: 10.5px;
+      line-height: 1;
+      letter-spacing: 0.09em;
+      color: #ffffff;
+      text-shadow:
+        0 1px 2px rgba(2, 6, 23, 0.95),
+        0 0 10px rgba(56, 189, 248, 0.7);
+      pointer-events: none;
+    }
+
+    /* --- Bottom slim bar: liquid Elixir (20px) --- */
+    .commander-elixir {
+      flex: 0 0 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .elixir-drop {
+      position: relative;
+      flex: 0 0 21px;
+      width: 21px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 0 6px rgba(217, 70, 239, 0.85));
+    }
+    .elixir-drop svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .elixir-drop span {
+      position: relative;
+      font-family: 'Russo One', sans-serif;
+      font-size: 9px;
+      line-height: 1;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(59, 7, 100, 0.95);
+      transform: translateY(1px);
+    }
+    .elixir-cells {
+      position: relative;
+      flex: 1 1 auto;
+      height: 18px;
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 3px;
+    }
+    .elixir-cell {
+      position: relative;
+      border-radius: 4px;
+      overflow: hidden;
+      background: linear-gradient(180deg, rgba(59, 7, 100, 0.55) 0%, rgba(30, 7, 50, 0.78) 100%);
+      box-shadow:
+        inset 0 0 0 1px rgba(168, 85, 247, 0.2),
+        inset 0 1px 3px rgba(0, 0, 0, 0.8);
+    }
+    .elixir-cell-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #f0abfc 0%, #d946ef 38%, #a855f7 72%, #7e22ce 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.55),
+        0 0 6px rgba(217, 70, 239, 0.75);
+      transition: width 0.12s linear;
+    }
+    .elixir-cell::after {
+      content: '';
+      position: absolute;
+      inset: 1px 1px auto 1px;
+      height: 40%;
+      z-index: 2;
+      border-radius: 3px 3px 0 0;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0));
+      pointer-events: none;
+    }
+
+    /* Full-elixir shimmer + glow pulse */
+    @keyframes elixirLiquidFlow {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+    @keyframes elixirFullPulse {
+      0%, 100% { filter: drop-shadow(0 0 4px rgba(217, 70, 239, 0.5)); }
+      50% { filter: drop-shadow(0 0 11px rgba(240, 171, 252, 0.95)); }
+    }
+    .elixir-cells.is-full {
+      animation: elixirFullPulse 2s ease-in-out infinite;
+    }
+    .elixir-cells.is-full .elixir-cell {
+      box-shadow:
+        inset 0 0 0 1px rgba(240, 171, 252, 0.55),
+        inset 0 1px 3px rgba(0, 0, 0, 0.8);
+    }
+    .elixir-cells.is-full .elixir-cell-fill {
+      background-image: linear-gradient(100deg, #a855f7 0%, #c026d3 26%, #e879f9 47%, #c026d3 68%, #a855f7 100%);
+      background-size: 220% 100%;
+      animation: elixirLiquidFlow 2.6s linear infinite;
     }
 
     /* Floating hint animation */
@@ -195,63 +478,60 @@
           </div>
         </div>
 
-        <!-- BOTTOM HUD: Player Gate HP (pointer-events: none for uninterrupted slingshot drag!), Elixir Bar & Troop Cards -->
-        <div class="w-full flex flex-col gap-1.5">
+        <!-- BOTTOM HUD: Commander HP/Elixir strip (pointer-events: none for uninterrupted slingshot drag!) + Troop Cards -->
+        <div id="bottom-hud" class="w-full flex flex-col gap-1.5">
 
           <!-- Pull-Down Slingshot Prompt & Selected Card Hint -->
-          <div class="flex items-center justify-between px-1 pointer-events-none">
-            <div id="slingshot-hint-pill" class="animate-float bg-sky-950/85 border border-sky-400/50 text-sky-200 text-[11px] font-tactical font-bold px-2.5 py-1 rounded-full shadow-lg flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span>
+          <div class="h-[18px] flex items-center justify-between px-0.5 pointer-events-none">
+            <div id="slingshot-hint-pill" class="animate-float bg-sky-950/85 border border-sky-400/50 text-sky-200 text-[10px] font-tactical font-bold px-2 py-[3px] rounded-full shadow-lg flex items-center gap-1.5 leading-none">
+              <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping"></span>
               <span>Drag Slingshot Down to Fire Stones</span>
             </div>
-            <div id="deploy-mode-pill" class="hidden bg-emerald-950/90 border border-emerald-400/60 text-emerald-200 text-[11px] font-tactical font-bold px-2.5 py-1 rounded-full shadow-lg">
+            <div id="deploy-mode-pill" class="hidden bg-emerald-950/90 border border-emerald-400/60 text-emerald-200 text-[10px] font-tactical font-bold px-2 py-[3px] rounded-full shadow-lg leading-none">
               Tap Any Lane on Turf to Deploy!
             </div>
           </div>
 
-          <!-- Player Gate HP & Energy Bar Container (STRICT pointer-events: none so downward slingshot drag never drops!) -->
-          <div class="w-full bg-slate-950/85 backdrop-blur-md border border-sky-500/40 rounded-xl p-2 shadow-xl pointer-events-none">
-            <!-- Player Gate HP Row -->
-            <div class="flex items-center justify-between mb-1">
-              <div class="flex items-center gap-1.5">
-                <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-400"></span>
-                <span id="player-name-label" class="font-display text-xs sm:text-sm tracking-wide text-sky-100 uppercase">Commander</span>
-                <span class="text-[10px] font-tactical bg-sky-500/20 border border-sky-400/30 text-sky-300 px-1.5 py-0.2 rounded">GATE</span>
-              </div>
-              <span id="player-hp-text" class="font-tactical font-bold text-xs sm:text-sm text-sky-300">1500 / 1500</span>
-            </div>
-            <div class="w-full h-2.5 bg-slate-900 rounded-lg overflow-hidden border border-sky-950 p-0.5 mb-2">
-              <div id="player-hp-fill" class="h-full bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-300 rounded transition-all duration-150" style="width: 100%;"></div>
+          <!-- COMMANDER STRIP: 44px glassmorphic HP + Elixir (STRICT pointer-events: none so downward slingshot drag never drops!) -->
+          <div id="commander-strip" class="commander-strip w-full">
+            <span id="player-name-label" class="hidden">Commander</span>
+
+            <!-- Top slim bar: Royal Blue Commander HP with centered numeric readout -->
+            <div class="commander-hp">
+              <div id="player-hp-fill" class="commander-hp-fill" style="width: 100%;"></div>
+              <span id="player-hp-text" class="commander-hp-text">1500 / 1500</span>
             </div>
 
-            <!-- Energy / Elixir Bar Row -->
-            <div class="flex items-center gap-2">
-              <!-- Elixir Bubble Pill -->
-              <div class="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-fuchsia-500 to-purple-800 border-2 border-fuchsia-300 shadow-md elixir-glow shrink-0">
-                <span id="elixir-count-text" class="font-display text-base text-white drop-shadow">5</span>
+            <!-- Bottom slim bar: liquid Elixir drop badge + 10 glossy segmented cells -->
+            <div class="commander-elixir">
+              <div class="elixir-drop">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="elixir-drop-grad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#f5d0fe" />
+                      <stop offset="42%" stop-color="#d946ef" />
+                      <stop offset="100%" stop-color="#7e22ce" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M12 0.8 C12 0.8 21.6 9.4 21.6 13.6 A9.6 9.6 0 0 1 2.4 13.6 C2.4 9.4 12 0.8 12 0.8 Z"
+                        fill="url(#elixir-drop-grad)"
+                        stroke="rgba(253, 244, 255, 0.85)"
+                        stroke-width="0.8" />
+                  <ellipse cx="10.4" cy="7.2" rx="1.1" ry="2.2" fill="rgba(255, 255, 255, 0.45)" />
+                </svg>
+                <span id="elixir-count-text">5</span>
               </div>
-              <div class="flex-1 flex flex-col gap-0.5">
-                <div class="flex justify-between text-[10px] font-tactical uppercase tracking-wider text-fuchsia-200/90">
-                  <span>Battle Elixir</span>
-                  <span id="elixir-Exact-text">5.0 / 10</span>
-                </div>
-                <!-- 10-Segment Elixir Track -->
-                <div class="relative w-full h-3.5 bg-slate-900 rounded-lg overflow-hidden border border-fuchsia-900/80 p-0.5">
-                  <div id="elixir-bar-fill" class="h-full bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-400 rounded transition-none" style="width: 50%;"></div>
-                  <!-- 10 Segment Tick Dividers -->
-                  <div class="absolute inset-0 grid grid-cols-10 pointer-events-none">
-                    <div class="border-r border-slate-950/50"></div>
-                    <div class="border-r border-slate-950/50"></div>
-                    <div class="border-r border-slate-950/50"></div>
-                    <div class="border-r border-slate-950/50"></div>
-                    <div class="border-r border-slate-950/50"></div>
-                    <div class="border-r border-slate-950/50"></div>
-                    <div class="border-r border-slate-950/50"></div>
-                    <div class="border-r border-slate-950/50"></div>
-                    <div class="border-r border-slate-950/50"></div>
-                    <div></div>
-                  </div>
-                </div>
+              <div id="elixir-cells" class="elixir-cells">
+                <div class="elixir-cell"><div class="elixir-cell-fill"></div></div>
+                <div class="elixir-cell"><div class="elixir-cell-fill"></div></div>
+                <div class="elixir-cell"><div class="elixir-cell-fill"></div></div>
+                <div class="elixir-cell"><div class="elixir-cell-fill"></div></div>
+                <div class="elixir-cell"><div class="elixir-cell-fill"></div></div>
+                <div class="elixir-cell"><div class="elixir-cell-fill"></div></div>
+                <div class="elixir-cell"><div class="elixir-cell-fill"></div></div>
+                <div class="elixir-cell"><div class="elixir-cell-fill"></div></div>
+                <div class="elixir-cell"><div class="elixir-cell-fill"></div></div>
+                <div class="elixir-cell"><div class="elixir-cell-fill"></div></div>
               </div>
             </div>
           </div>
@@ -260,18 +540,13 @@
           <div id="cards-dock" class="grid grid-cols-3 gap-2 pt-0.5 interactive-ui">
 
             <!-- CARD 1: SCOUT (Cost 2) -->
-            <div data-unit="scout" class="troop-card ready-card group bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-2 border-emerald-400/70 rounded-2xl p-2 shadow-xl flex flex-col justify-between relative overflow-hidden">
-              <!-- Elixir Cost Badge -->
-              <div class="flex items-center justify-between z-10">
-                <span class="text-[10px] font-tactical font-bold uppercase tracking-wider text-emerald-300 bg-emerald-950/90 border border-emerald-500/40 px-1.5 py-0.5 rounded-md">Fast Flank</span>
-                <div class="w-6 h-6 rounded-full bg-gradient-to-br from-fuchsia-500 to-purple-800 border border-fuchsia-200 flex items-center justify-center shadow">
-                  <span class="font-display text-xs text-white">2</span>
-                </div>
-              </div>
+            <div data-unit="scout" class="troop-card mini-card accent-scout ready-card">
+              <!-- Elixir cost badge pinned top-right -->
+              <div class="mini-cost"><span>2</span></div>
 
               <!-- Procedural SVG Silhouette Icon -->
-              <div class="my-1 flex items-center justify-center h-12 z-10">
-                <svg class="w-12 h-12 drop-shadow" viewBox="0 0 64 64" fill="none">
+              <div class="mini-icon">
+                <svg viewBox="0 0 64 64" fill="none">
                   <!-- Flowing Scarf/Cape -->
                   <path d="M22 28 C10 30, 8 42, 16 46 C20 42, 24 36, 26 32 Z" fill="#0284c7" />
                   <!-- Hood & Cloak -->
@@ -285,28 +560,16 @@
                 </svg>
               </div>
 
-              <!-- Title & Stats -->
-              <div class="z-10 text-center">
-                <div class="font-display text-xs sm:text-sm text-white tracking-wide leading-tight">SCOUT</div>
-                <div class="text-[10px] font-tactical text-slate-300 flex items-center justify-center gap-2 mt-0.5">
-                  <span>❤️160</span>
-                  <span>⚔️28</span>
-                </div>
-              </div>
+              <div class="mini-name">SCOUT</div>
             </div>
 
             <!-- CARD 2: BRUISER (Cost 4) -->
-            <div data-unit="bruiser" class="troop-card ready-card group bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-2 border-sky-400/70 rounded-2xl p-2 shadow-xl flex flex-col justify-between relative overflow-hidden">
-              <div class="flex items-center justify-between z-10">
-                <span class="text-[10px] font-tactical font-bold uppercase tracking-wider text-sky-300 bg-sky-950/90 border border-sky-500/40 px-1.5 py-0.5 rounded-md">Vanguard</span>
-                <div class="w-6 h-6 rounded-full bg-gradient-to-br from-fuchsia-500 to-purple-800 border border-fuchsia-200 flex items-center justify-center shadow">
-                  <span class="font-display text-xs text-white">4</span>
-                </div>
-              </div>
+            <div data-unit="bruiser" class="troop-card mini-card accent-bruiser ready-card">
+              <div class="mini-cost"><span>4</span></div>
 
               <!-- Procedural SVG Knight Icon -->
-              <div class="my-1 flex items-center justify-center h-12 z-10">
-                <svg class="w-12 h-12 drop-shadow" viewBox="0 0 64 64" fill="none">
+              <div class="mini-icon">
+                <svg viewBox="0 0 64 64" fill="none">
                   <!-- Plume & Horns -->
                   <path d="M24 16 L14 8 L22 22 Z" fill="#e2e8f0"/>
                   <path d="M40 16 L50 8 L42 22 Z" fill="#e2e8f0"/>
@@ -320,27 +583,16 @@
                 </svg>
               </div>
 
-              <div class="z-10 text-center">
-                <div class="font-display text-xs sm:text-sm text-white tracking-wide leading-tight">BRUISER</div>
-                <div class="text-[10px] font-tactical text-slate-300 flex items-center justify-center gap-2 mt-0.5">
-                  <span>❤️420</span>
-                  <span>⚔️65</span>
-                </div>
-              </div>
+              <div class="mini-name">BRUISER</div>
             </div>
 
             <!-- CARD 3: GOLEM / TANK (Cost 6) -->
-            <div data-unit="golem" class="troop-card ready-card group bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-2 border-amber-400/70 rounded-2xl p-2 shadow-xl flex flex-col justify-between relative overflow-hidden">
-              <div class="flex items-center justify-between z-10">
-                <span class="text-[10px] font-tactical font-bold uppercase tracking-wider text-amber-300 bg-amber-950/90 border border-amber-500/40 px-1.5 py-0.5 rounded-md">Siege Tank</span>
-                <div class="w-6 h-6 rounded-full bg-gradient-to-br from-fuchsia-500 to-purple-800 border border-fuchsia-200 flex items-center justify-center shadow">
-                  <span class="font-display text-xs text-white">6</span>
-                </div>
-              </div>
+            <div data-unit="golem" class="troop-card mini-card accent-golem ready-card">
+              <div class="mini-cost"><span>6</span></div>
 
               <!-- Procedural SVG Colossus Icon -->
-              <div class="my-1 flex items-center justify-center h-12 z-10">
-                <svg class="w-12 h-12 drop-shadow" viewBox="0 0 64 64" fill="none">
+              <div class="mini-icon">
+                <svg viewBox="0 0 64 64" fill="none">
                   <!-- Crystal Spikes -->
                   <polygon points="18,16 12,6 24,12" fill="#38bdf8"/>
                   <polygon points="46,16 52,6 40,12" fill="#38bdf8"/>
@@ -353,13 +605,7 @@
                 </svg>
               </div>
 
-              <div class="z-10 text-center">
-                <div class="font-display text-xs sm:text-sm text-white tracking-wide leading-tight">GOLEM</div>
-                <div class="text-[10px] font-tactical text-slate-300 flex items-center justify-center gap-2 mt-0.5">
-                  <span>❤️1100</span>
-                  <span>🏰220</span>
-                </div>
-              </div>
+              <div class="mini-name">GOLEM</div>
             </div>
 
           </div>
@@ -713,11 +959,18 @@
         this.width = width;
         this.height = height;
         this.centerX = width * 0.5;
-        // Position bottom gate (z=0) flush just above bottom HUD (~73.5% height)
-        // and top gate (z=1) below top HUD (~14.5% height)
+        // Fallback framing — the scene overrides this via setBottomBoundary()
+        // once the compact HUD has been measured in the DOM.
         this.bottomY = height * 0.725;
         this.topY = height * 0.148;
         this.baseHalfWidth = width * 0.445;
+      }
+
+      // Lifts the bottom arena boundary so the player's fortress wall and
+      // Y-slingshot always sit fully above the compact Commander HUD.
+      // Camera framing only — world-space Z, speeds and hitboxes are untouched.
+      setBottomBoundary(y) {
+        this.bottomY = Phaser.Math.Clamp(y, this.height * 0.55, this.height * 0.92);
       }
 
       // Mandatory High-Angle Clash Royale perspective formula: scale = 1 / (1 + z * 0.45)
@@ -787,12 +1040,23 @@
         this.ambientTime = 0;
 
         this.resetBattleState();
+        this.refreshArenaFraming();
         this.bakeStaticArena();
         this.setupInputHandlers();
+
+        // Web fonts can settle a frame or two after boot and subtly change the
+        // HUD height, so re-measure the framing once they are ready.
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(() => {
+            this.refreshArenaFraming();
+            this.bakeStaticArena();
+          }).catch(() => {});
+        }
 
         // Handle responsive resize
         this.scale.on('resize', (gameSize) => {
           this.persp.resize(gameSize.width, gameSize.height);
+          this.refreshArenaFraming();
           this.arenaRT.resize(gameSize.width, gameSize.height);
           this.bakeStaticArena();
         });
@@ -978,6 +1242,45 @@
         };
 
         this.updateHudElements();
+      }
+
+      /********************************************************************
+       * 5b. CAMERA FRAMING — KEEP CASTLE + SLINGSHOT ABOVE THE COMPACT HUD
+       ********************************************************************/
+      // Returns the Y (in canvas px) where the bottom HUD stack begins.
+      measureHudTop() {
+        const shell = document.getElementById('game-shell');
+        const hud = document.getElementById('bottom-hud');
+        if (!shell || !hud) return null;
+        const shellRect = shell.getBoundingClientRect();
+        const hudRect = hud.getBoundingClientRect();
+        if (shellRect.height <= 0 || hudRect.height <= 0) return null;
+        return (hudRect.top - shellRect.top) * (this.scale.height / shellRect.height);
+      }
+
+      // Recalibrates the bottom arena boundary against the live HUD height so the
+      // blue fortress wall and wooden Y-slingshot always clear the Commander bar.
+      refreshArenaFraming() {
+        const H = this.scale.height;
+        const hudTop = this.measureHudTop();
+
+        if (hudTop === null) {
+          this.safeBottom = H * 0.78;
+          this.persp.setBottomBoundary(H * 0.725);
+          return;
+        }
+        this.safeBottom = hudTop;
+
+        // Lowest pixel the Y-slingshot can reach at FULL pull, measured from the
+        // z = 0 ground line: apron drop + fork offset + max pouch travel + stone radius.
+        const forkScale = 1 / (1 - 0.02 * 0.45);   // scale at z = -0.02
+        const perspDrop = 0.02926;                 // ground-line drop per px of arena span
+        const artBelowGround = (24.2 + 8.1) * forkScale;
+        const clearance = Math.max(20, H * 0.026);
+
+        // Solve  b + perspDrop * (b - topY) + artBelowGround <= hudTop - clearance
+        const b = (hudTop - clearance - artBelowGround + perspDrop * this.persp.topY) / (1 + perspDrop);
+        this.persp.setBottomBoundary(b);
       }
 
       /********************************************************************
@@ -2610,16 +2913,23 @@
         const badgeEl = document.getElementById('elixir-rate-badge');
         if (badgeEl) badgeEl.classList.toggle('hidden', !isDoubleElixir);
 
-        // Elixir Bar & Pill
+        // Elixir Badge + 10 glossy segmented cells
         const wholeElixir = Math.floor(this.elixir);
-        const elixirPct = (this.elixir / this.maxElixir) * 100;
         const countEl = document.getElementById('elixir-count-text');
-        const exactEl = document.getElementById('elixir-Exact-text');
-        const barEl = document.getElementById('elixir-bar-fill');
-
         if (countEl) countEl.textContent = wholeElixir;
-        if (exactEl) exactEl.textContent = `${this.elixir.toFixed(1)} / 10`;
-        if (barEl) barEl.style.width = `${elixirPct}%`;
+
+        if (!this._elixirCells || this._elixirCells.length !== 10) {
+          this._elixirCells = Array.from(document.querySelectorAll('#elixir-cells .elixir-cell-fill'));
+        }
+        for (let i = 0; i < this._elixirCells.length; i++) {
+          const cellPct = Phaser.Math.Clamp(this.elixir - i, 0, 1) * 100;
+          this._elixirCells[i].style.width = `${cellPct}%`;
+        }
+
+        if (!this._elixirCellsWrap) this._elixirCellsWrap = document.getElementById('elixir-cells');
+        if (this._elixirCellsWrap) {
+          this._elixirCellsWrap.classList.toggle('is-full', this.elixir >= this.maxElixir - 0.02);
+        }
 
         // Troop Card Affordability States
         document.querySelectorAll('.troop-card').forEach(card => {

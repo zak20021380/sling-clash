@@ -1,0 +1,2748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Dual-Slingshot Lane Clash — 2.5D Tactical Action</title>
+
+  <!-- Telegram Mini App SDK (with safe offline fallback) -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Tailwind CSS for crisp UI overlays -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Phaser 3.80.1 via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+  <!-- Google Fonts for Arcade Tactical Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Inter:wght@500;600;700;800&family=Russo+One&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --app-height: 100%;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b1911;
+      font-family: 'Inter', sans-serif;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    .font-display {
+      font-family: 'Russo One', sans-serif;
+    }
+    .font-tactical {
+      font-family: 'Chakra Petch', sans-serif;
+    }
+
+    /* Frame container constrained to 9:16 portrait on desktop, fullscreen on mobile */
+    #app-wrapper {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, #132a1d 0%, #07100a 100%);
+    }
+    #game-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 540px;
+      max-height: 980px;
+      overflow: hidden;
+      box-shadow: 0 0 50px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      background: #1a5e28;
+    }
+    @media (min-width: 541px) {
+      #game-shell {
+        border-radius: 22px;
+        height: min(96dvh, 960px);
+        width: calc(min(96dvh, 960px) * 9 / 16);
+      }
+    }
+
+    #phaser-container {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    #phaser-container canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* HUD Layers */
+    .hud-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .interactive-ui {
+      pointer-events: auto;
+    }
+
+    /* Custom Troop Card Styling */
+    .troop-card {
+      position: relative;
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.14s ease, box-shadow 0.14s ease;
+      touch-action: none;
+      cursor: grab;
+    }
+    .troop-card:active {
+      cursor: grabbing;
+    }
+    .troop-card.selected-card {
+      transform: translateY(-10px) scale(1.05);
+      box-shadow: 0 0 0 3px #38bdf8, 0 12px 24px -4px rgba(14, 165, 233, 0.65);
+    }
+    .troop-card.disabled-card {
+      filter: grayscale(0.85) brightness(0.68);
+      opacity: 0.82;
+    }
+    .troop-card.ready-card:hover {
+      transform: translateY(-4px);
+    }
+
+    /* Shimmer animation for full elixir bar */
+    @keyframes pulseGlow {
+      0%, 100% { filter: drop-shadow(0 0 6px rgba(217, 70, 239, 0.65)); }
+      50% { filter: drop-shadow(0 0 14px rgba(240, 171, 252, 0.95)); }
+    }
+    .elixir-glow {
+      animation: pulseGlow 2s infinite ease-in-out;
+    }
+
+    /* Floating hint animation */
+    @keyframes floatBounce {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatBounce 1.8s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-wrapper">
+    <div id="game-shell">
+      <!-- Phaser 3 Canvas Container -->
+      <div id="phaser-container"></div>
+
+      <!-- Battle HUD Overlay (Passive by default so dragging over bottom HUD pulls slingshot smoothly) -->
+      <div id="battle-hud" class="hud-layer p-2.5 sm:p-3 select-none">
+
+        <!-- TOP HUD BAR: Enemy Gate HP + Match Timer + Controls -->
+        <div class="w-full flex items-start justify-between gap-2 pt-0.5">
+          <!-- Opponent Info & HP Bar -->
+          <div class="flex-1 bg-slate-950/80 backdrop-blur-md border border-red-500/40 rounded-xl p-2 shadow-lg">
+            <div class="flex items-center justify-between mb-1">
+              <div class="flex items-center gap-1.5">
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+                <span id="enemy-name-label" class="font-display text-xs sm:text-sm tracking-wide text-red-100 uppercase">Dread Warlord AI</span>
+              </div>
+              <span id="enemy-hp-text" class="font-tactical font-bold text-xs sm:text-sm text-red-300">1500 / 1500</span>
+            </div>
+            <div class="w-full h-3 bg-slate-900 rounded-lg overflow-hidden border border-red-950 p-0.5">
+              <div id="enemy-hp-fill" class="h-full bg-gradient-to-r from-red-600 via-rose-500 to-orange-400 rounded transition-all duration-150" style="width: 100%;"></div>
+            </div>
+          </div>
+
+          <!-- Match Timer & Surge Badge -->
+          <div class="flex flex-col items-center bg-slate-950/85 backdrop-blur-md border border-amber-400/40 rounded-xl px-3 py-1.5 shadow-lg min-w-[82px]">
+            <span class="text-[9px] font-tactical uppercase tracking-widest text-amber-300/90 leading-none">Time Left</span>
+            <span id="match-timer-text" class="font-display text-base sm:text-lg text-white leading-tight mt-0.5">02:30</span>
+            <span id="elixir-rate-badge" class="hidden text-[9px] font-bold bg-fuchsia-600 text-white px-1.5 py-0.2 rounded-full uppercase tracking-wider animate-pulse">2x Elixir</span>
+          </div>
+
+          <!-- Audio & Performance Utility Buttons -->
+          <div class="flex flex-col gap-1.5 interactive-ui">
+            <button id="btn-audio-toggle" title="Toggle Sound" class="w-9 h-9 rounded-xl bg-slate-950/80 border border-slate-700/70 text-slate-200 hover:text-white hover:border-emerald-400 flex items-center justify-center shadow-md active:scale-95 transition">
+              <svg id="icon-sound-on" class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+              </svg>
+              <svg id="icon-sound-off" class="w-4 h-4 text-rose-400 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+              </svg>
+            </button>
+            <div class="bg-slate-950/75 border border-emerald-500/30 rounded-lg px-1.5 py-0.5 text-center">
+              <span id="fps-counter" class="font-tactical text-[10px] text-emerald-300 font-bold">60 FPS</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- CENTER DYNAMIC TUTORIAL / TACTICAL BANNER -->
+        <div class="w-full flex flex-col items-center justify-center pointer-events-none my-auto">
+          <div id="tactical-toast" class="transition-all duration-300 opacity-0 transform -translate-y-2 bg-slate-950/85 border border-amber-400/50 text-amber-200 px-3.5 py-1.5 rounded-full text-xs font-tactical font-bold tracking-wider uppercase shadow-xl">
+            Pull Slingshot Down to Snipe!
+          </div>
+        </div>
+
+        <!-- BOTTOM HUD: Player Gate HP (pointer-events: none for uninterrupted slingshot drag!), Elixir Bar & Troop Cards -->
+        <div class="w-full flex flex-col gap-1.5">
+
+          <!-- Pull-Down Slingshot Prompt & Selected Card Hint -->
+          <div class="flex items-center justify-between px-1 pointer-events-none">
+            <div id="slingshot-hint-pill" class="animate-float bg-sky-950/85 border border-sky-400/50 text-sky-200 text-[11px] font-tactical font-bold px-2.5 py-1 rounded-full shadow-lg flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span>
+              <span>Drag Slingshot Down to Fire Stones</span>
+            </div>
+            <div id="deploy-mode-pill" class="hidden bg-emerald-950/90 border border-emerald-400/60 text-emerald-200 text-[11px] font-tactical font-bold px-2.5 py-1 rounded-full shadow-lg">
+              Tap Any Lane on Turf to Deploy!
+            </div>
+          </div>
+
+          <!-- Player Gate HP & Energy Bar Container (STRICT pointer-events: none so downward slingshot drag never drops!) -->
+          <div class="w-full bg-slate-950/85 backdrop-blur-md border border-sky-500/40 rounded-xl p-2 shadow-xl pointer-events-none">
+            <!-- Player Gate HP Row -->
+            <div class="flex items-center justify-between mb-1">
+              <div class="flex items-center gap-1.5">
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+                <span id="player-name-label" class="font-display text-xs sm:text-sm tracking-wide text-sky-100 uppercase">Commander</span>
+                <span class="text-[10px] font-tactical bg-sky-500/20 border border-sky-400/30 text-sky-300 px-1.5 py-0.2 rounded">GATE</span>
+              </div>
+              <span id="player-hp-text" class="font-tactical font-bold text-xs sm:text-sm text-sky-300">1500 / 1500</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-900 rounded-lg overflow-hidden border border-sky-950 p-0.5 mb-2">
+              <div id="player-hp-fill" class="h-full bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-300 rounded transition-all duration-150" style="width: 100%;"></div>
+            </div>
+
+            <!-- Energy / Elixir Bar Row -->
+            <div class="flex items-center gap-2">
+              <!-- Elixir Bubble Pill -->
+              <div class="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-fuchsia-500 to-purple-800 border-2 border-fuchsia-300 shadow-md elixir-glow shrink-0">
+                <span id="elixir-count-text" class="font-display text-base text-white drop-shadow">5</span>
+              </div>
+              <div class="flex-1 flex flex-col gap-0.5">
+                <div class="flex justify-between text-[10px] font-tactical uppercase tracking-wider text-fuchsia-200/90">
+                  <span>Battle Elixir</span>
+                  <span id="elixir-Exact-text">5.0 / 10</span>
+                </div>
+                <!-- 10-Segment Elixir Track -->
+                <div class="relative w-full h-3.5 bg-slate-900 rounded-lg overflow-hidden border border-fuchsia-900/80 p-0.5">
+                  <div id="elixir-bar-fill" class="h-full bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-400 rounded transition-none" style="width: 50%;"></div>
+                  <!-- 10 Segment Tick Dividers -->
+                  <div class="absolute inset-0 grid grid-cols-10 pointer-events-none">
+                    <div class="border-r border-slate-950/50"></div>
+                    <div class="border-r border-slate-950/50"></div>
+                    <div class="border-r border-slate-950/50"></div>
+                    <div class="border-r border-slate-950/50"></div>
+                    <div class="border-r border-slate-950/50"></div>
+                    <div class="border-r border-slate-950/50"></div>
+                    <div class="border-r border-slate-950/50"></div>
+                    <div class="border-r border-slate-950/50"></div>
+                    <div class="border-r border-slate-950/50"></div>
+                    <div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 TROOP DEPLOYMENT CARDS (Tap to select lane or Drag directly onto Left/Center/Right Lane) -->
+          <div id="cards-dock" class="grid grid-cols-3 gap-2 pt-0.5 interactive-ui">
+
+            <!-- CARD 1: SCOUT (Cost 2) -->
+            <div data-unit="scout" class="troop-card ready-card group bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-2 border-emerald-400/70 rounded-2xl p-2 shadow-xl flex flex-col justify-between relative overflow-hidden">
+              <!-- Elixir Cost Badge -->
+              <div class="flex items-center justify-between z-10">
+                <span class="text-[10px] font-tactical font-bold uppercase tracking-wider text-emerald-300 bg-emerald-950/90 border border-emerald-500/40 px-1.5 py-0.5 rounded-md">Fast Flank</span>
+                <div class="w-6 h-6 rounded-full bg-gradient-to-br from-fuchsia-500 to-purple-800 border border-fuchsia-200 flex items-center justify-center shadow">
+                  <span class="font-display text-xs text-white">2</span>
+                </div>
+              </div>
+
+              <!-- Procedural SVG Silhouette Icon -->
+              <div class="my-1 flex items-center justify-center h-12 z-10">
+                <svg class="w-12 h-12 drop-shadow" viewBox="0 0 64 64" fill="none">
+                  <!-- Flowing Scarf/Cape -->
+                  <path d="M22 28 C10 30, 8 42, 16 46 C20 42, 24 36, 26 32 Z" fill="#0284c7" />
+                  <!-- Hood & Cloak -->
+                  <path d="M32 10 L44 24 L38 44 L26 44 L20 24 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+                  <!-- Glowing Visor Eyes -->
+                  <circle cx="29" cy="23" r="2" fill="#38bdf8"/>
+                  <circle cx="35" cy="23" r="2" fill="#38bdf8"/>
+                  <!-- Dual Glowing Daggers -->
+                  <path d="M16 36 L8 24 L20 30 Z" fill="#67e8f9"/>
+                  <path d="M48 36 L56 24 L44 30 Z" fill="#67e8f9"/>
+                </svg>
+              </div>
+
+              <!-- Title & Stats -->
+              <div class="z-10 text-center">
+                <div class="font-display text-xs sm:text-sm text-white tracking-wide leading-tight">SCOUT</div>
+                <div class="text-[10px] font-tactical text-slate-300 flex items-center justify-center gap-2 mt-0.5">
+                  <span>❤️160</span>
+                  <span>⚔️28</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- CARD 2: BRUISER (Cost 4) -->
+            <div data-unit="bruiser" class="troop-card ready-card group bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-2 border-sky-400/70 rounded-2xl p-2 shadow-xl flex flex-col justify-between relative overflow-hidden">
+              <div class="flex items-center justify-between z-10">
+                <span class="text-[10px] font-tactical font-bold uppercase tracking-wider text-sky-300 bg-sky-950/90 border border-sky-500/40 px-1.5 py-0.5 rounded-md">Vanguard</span>
+                <div class="w-6 h-6 rounded-full bg-gradient-to-br from-fuchsia-500 to-purple-800 border border-fuchsia-200 flex items-center justify-center shadow">
+                  <span class="font-display text-xs text-white">4</span>
+                </div>
+              </div>
+
+              <!-- Procedural SVG Knight Icon -->
+              <div class="my-1 flex items-center justify-center h-12 z-10">
+                <svg class="w-12 h-12 drop-shadow" viewBox="0 0 64 64" fill="none">
+                  <!-- Plume & Horns -->
+                  <path d="M24 16 L14 8 L22 22 Z" fill="#e2e8f0"/>
+                  <path d="M40 16 L50 8 L42 22 Z" fill="#e2e8f0"/>
+                  <path d="M28 8 C32 2, 36 2, 36 12 Z" fill="#0ea5e9"/>
+                  <!-- Armored Torso & Helmet -->
+                  <rect x="21" y="14" width="22" height="30" rx="5" fill="#475569" stroke="#94a3b8" stroke-width="2"/>
+                  <rect x="25" y="21" width="14" height="4" rx="1" fill="#0f172a"/>
+                  <!-- Broadsword & Kite Shield -->
+                  <path d="M11 24 L23 24 L23 38 L17 45 L11 38 Z" fill="#0284c7" stroke="#e0f2fe" stroke-width="2"/>
+                  <path d="M50 10 L54 10 L53 36 L49 36 Z" fill="#f8fafc"/>
+                </svg>
+              </div>
+
+              <div class="z-10 text-center">
+                <div class="font-display text-xs sm:text-sm text-white tracking-wide leading-tight">BRUISER</div>
+                <div class="text-[10px] font-tactical text-slate-300 flex items-center justify-center gap-2 mt-0.5">
+                  <span>❤️420</span>
+                  <span>⚔️65</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- CARD 3: GOLEM / TANK (Cost 6) -->
+            <div data-unit="golem" class="troop-card ready-card group bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-2 border-amber-400/70 rounded-2xl p-2 shadow-xl flex flex-col justify-between relative overflow-hidden">
+              <div class="flex items-center justify-between z-10">
+                <span class="text-[10px] font-tactical font-bold uppercase tracking-wider text-amber-300 bg-amber-950/90 border border-amber-500/40 px-1.5 py-0.5 rounded-md">Siege Tank</span>
+                <div class="w-6 h-6 rounded-full bg-gradient-to-br from-fuchsia-500 to-purple-800 border border-fuchsia-200 flex items-center justify-center shadow">
+                  <span class="font-display text-xs text-white">6</span>
+                </div>
+              </div>
+
+              <!-- Procedural SVG Colossus Icon -->
+              <div class="my-1 flex items-center justify-center h-12 z-10">
+                <svg class="w-12 h-12 drop-shadow" viewBox="0 0 64 64" fill="none">
+                  <!-- Crystal Spikes -->
+                  <polygon points="18,16 12,6 24,12" fill="#38bdf8"/>
+                  <polygon points="46,16 52,6 40,12" fill="#38bdf8"/>
+                  <!-- Massive Stone Body -->
+                  <polygon points="16,14 48,14 54,32 44,50 20,50 10,32" fill="#334155" stroke="#64748b" stroke-width="2.5"/>
+                  <!-- Glowing Rune Cracks -->
+                  <path d="M32 18 L28 28 L36 34 L31 45" stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round"/>
+                  <circle cx="26" cy="22" r="2.5" fill="#22d3ee"/>
+                  <circle cx="38" cy="22" r="2.5" fill="#22d3ee"/>
+                </svg>
+              </div>
+
+              <div class="z-10 text-center">
+                <div class="font-display text-xs sm:text-sm text-white tracking-wide leading-tight">GOLEM</div>
+                <div class="text-[10px] font-tactical text-slate-300 flex items-center justify-center gap-2 mt-0.5">
+                  <span>❤️1100</span>
+                  <span>🏰220</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- START OVERLAY MODAL -->
+      <div id="start-modal" class="absolute inset-0 z-30 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center select-none">
+        <div class="w-full max-w-sm bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 border-2 border-emerald-500/50 rounded-3xl p-5 shadow-2xl relative overflow-hidden">
+          <!-- Decorative Top Glow -->
+          <div class="absolute -top-16 left-1/2 -translate-x-1/2 w-64 h-32 bg-emerald-500/20 blur-2xl pointer-events-none"></div>
+
+          <div class="inline-flex items-center gap-1.5 bg-emerald-950/90 border border-emerald-400/40 text-emerald-300 text-[11px] font-tactical font-bold px-3 py-1 rounded-full uppercase tracking-widest mb-2">
+            <span>2.5D Tactical Lane Clash</span>
+          </div>
+
+          <h1 class="font-display text-2xl sm:text-3xl text-white tracking-wide leading-tight drop-shadow">
+            DUAL-SLINGSHOT<br/>
+            <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-sky-400">LANE CLASH</span>
+          </h1>
+
+          <p class="text-xs text-slate-300 mt-2 leading-relaxed">
+            Command your fortress! Pull the <strong class="text-sky-300">3D Slingshot</strong> downward to snipe &amp; knock back enemy waves while deploying <strong class="text-emerald-300">Scouts, Bruisers &amp; Golems</strong> across 3 tactical lanes.
+          </p>
+
+          <!-- Tactical Feature Highlights -->
+          <div class="grid grid-cols-3 gap-2 my-4 text-left">
+            <div class="bg-slate-800/70 border border-slate-700 rounded-xl p-2">
+              <div class="text-sky-400 font-display text-xs mb-0.5">🎯 SLINGSHOT</div>
+              <div class="text-[10px] text-slate-300 leading-tight">Drag down &amp; release for AoE bounce + Z-knockback.</div>
+            </div>
+            <div class="bg-slate-800/70 border border-slate-700 rounded-xl p-2">
+              <div class="text-emerald-400 font-display text-xs mb-0.5">⚔️ 3 LANES</div>
+              <div class="text-[10px] text-slate-300 leading-tight">Drag cards onto Left, Center, or Right turf lanes.</div>
+            </div>
+            <div class="bg-slate-800/70 border border-slate-700 rounded-xl p-2">
+              <div class="text-amber-400 font-display text-xs mb-0.5">⚠️ COUNTER</div>
+              <div class="text-[10px] text-slate-300 leading-tight">Watch for red AI target warnings &amp; break enemy pushes!</div>
+            </div>
+          </div>
+
+          <!-- AI Difficulty Selector -->
+          <div class="mb-4">
+            <div class="text-[11px] font-tactical uppercase tracking-wider text-slate-400 mb-1.5">Select Opponent AI Intensity</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button data-diff="normal" class="diff-btn py-2 px-3 rounded-xl font-tactical font-bold text-xs border-2 border-emerald-400 bg-emerald-950/60 text-emerald-200 shadow transition">
+                ⚔️ Standard Warlord
+              </button>
+              <button data-diff="veteran" class="diff-btn py-2 px-3 rounded-xl font-tactical font-bold text-xs border-2 border-slate-700 bg-slate-900/60 text-slate-400 hover:text-white transition">
+                🔥 Tactical Veteran
+              </button>
+            </div>
+          </div>
+
+          <button id="btn-start-match" class="w-full py-3.5 rounded-2xl font-display text-base sm:text-lg text-slate-950 bg-gradient-to-r from-emerald-400 via-teal-300 to-sky-400 hover:brightness-110 active:scale-98 shadow-lg shadow-emerald-500/25 transition">
+            ENTER BATTLEFIELD
+          </button>
+        </div>
+      </div>
+
+      <!-- VICTORY / DEFEAT END MODAL -->
+      <div id="gameover-modal" class="hidden absolute inset-0 z-30 bg-slate-950/88 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center select-none">
+        <div class="w-full max-w-sm bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-amber-400/60 rounded-3xl p-5 shadow-2xl relative overflow-hidden">
+          <div id="result-badge" class="inline-block font-tactical font-bold text-xs uppercase tracking-widest px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 mb-2">
+            Gate Destroyed
+          </div>
+          <h2 id="result-title" class="font-display text-3xl text-white tracking-wide mb-1">VICTORY!</h2>
+          <p id="result-subtitle" class="text-xs text-slate-300 mb-4">The enemy stronghold crumbled before your siege!</p>
+
+          <!-- Battle Stats Grid -->
+          <div class="grid grid-cols-2 gap-2.5 mb-5 text-left">
+            <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-2.5">
+              <div class="text-[10px] font-tactical uppercase text-slate-400">Your Gate HP</div>
+              <div id="stat-player-hp" class="font-display text-base text-sky-400 mt-0.5">1120</div>
+            </div>
+            <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-2.5">
+              <div class="text-[10px] font-tactical uppercase text-slate-400">Enemy Gate HP</div>
+              <div id="stat-enemy-hp" class="font-display text-base text-rose-400 mt-0.5">0</div>
+            </div>
+            <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-2.5">
+              <div class="text-[10px] font-tactical uppercase text-slate-400">Stones Fired</div>
+              <div id="stat-stones-fired" class="font-display text-base text-amber-300 mt-0.5">18</div>
+            </div>
+            <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-2.5">
+              <div class="text-[10px] font-tactical uppercase text-slate-400">Troops Deployed</div>
+              <div id="stat-troops-spawned" class="font-display text-base text-emerald-400 mt-0.5">14</div>
+            </div>
+          </div>
+
+          <button id="btn-play-again" class="w-full py-3.5 rounded-2xl font-display text-base sm:text-lg text-slate-950 bg-gradient-to-r from-amber-300 via-yellow-400 to-emerald-400 hover:brightness-110 active:scale-98 shadow-lg shadow-amber-500/25 transition">
+            PLAY AGAIN
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    /********************************************************************
+     * 1. TELEGRAM MINI APP (TMA) NATIVE INTEGRATION & HAPTICS MANAGER
+     ********************************************************************/
+    const TMA = {
+      webApp: window.Telegram?.WebApp || null,
+      userName: 'Commander',
+
+      init() {
+        try {
+          if (this.webApp) {
+            this.webApp.ready();
+            this.webApp.expand();
+            // CRITICAL UX FIX: Prevent downward slingshot pull from closing the Mini App
+            if (typeof this.webApp.disableVerticalSwipes === 'function') {
+              this.webApp.disableVerticalSwipes();
+            }
+            if (this.webApp.setHeaderColor) {
+              this.webApp.setHeaderColor('#0b1911');
+            }
+            if (this.webApp.setBackgroundColor) {
+              this.webApp.setBackgroundColor('#0b1911');
+            }
+            const firstName = this.webApp.initDataUnsafe?.user?.first_name;
+            if (firstName && typeof firstName === 'string' && firstName.trim().length > 0) {
+              this.userName = firstName.trim().slice(0, 16);
+            }
+          }
+        } catch (err) {
+          console.warn('Telegram WebApp init fallback:', err);
+        }
+        const nameEl = document.getElementById('player-name-label');
+        if (nameEl) nameEl.textContent = this.userName;
+      },
+
+      hapticImpact(style = 'light') {
+        try {
+          if (this.webApp?.HapticFeedback?.impactOccurred) {
+            this.webApp.HapticFeedback.impactOccurred(style);
+          } else if (navigator.vibrate) {
+            const ms = style === 'heavy' ? 28 : style === 'medium' ? 14 : 6;
+            navigator.vibrate(ms);
+          }
+        } catch (_) {}
+      },
+
+      hapticNotification(type = 'success') {
+        try {
+          if (this.webApp?.HapticFeedback?.notificationOccurred) {
+            this.webApp.HapticFeedback.notificationOccurred(type);
+          }
+        } catch (_) {}
+      }
+    };
+
+    /********************************************************************
+     * 2. ZERO-ASSET WEB AUDIO SYNTHESIZER (LIGHTWEIGHT PROCEDURAL SFX)
+     ********************************************************************/
+    const SoundFX = {
+      ctx: null,
+      muted: false,
+
+      ensureContext() {
+        if (this.muted) return null;
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      },
+
+      playPull(tension = 0.5) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(140 + tension * 160, now);
+        osc.frequency.exponentialRampToValueAtTime(180 + tension * 200, now + 0.045);
+        gain.gain.setValueAtTime(0.035, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.05);
+      },
+
+      playShoot() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.09);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.22);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      },
+
+      playBoulderImpact() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        // Low thump
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(135, now);
+        osc.frequency.exponentialRampToValueAtTime(36, now + 0.24);
+        gain.gain.setValueAtTime(0.26, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.26);
+      },
+
+      playSpawn(unitType) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = unitType === 'golem' ? 'sawtooth' : 'triangle';
+        const baseFreq = unitType === 'scout' ? 520 : unitType === 'bruiser' ? 340 : 160;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.14);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      },
+
+      playMeleeHit(heavy = false) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = heavy ? 'sawtooth' : 'square';
+        osc.frequency.setValueAtTime(heavy ? 140 : 320, now);
+        osc.frequency.exponentialRampToValueAtTime(heavy ? 55 : 120, now + 0.08);
+        gain.gain.setValueAtTime(heavy ? 0.12 : 0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.095);
+      },
+
+      playGateHit() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.31);
+      },
+
+      playFanfare(win = true) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const notes = win ? [261.6, 329.6, 392.0, 523.2] : [311.1, 277.2, 246.9, 196.0];
+        notes.forEach((freq, idx) => {
+          const now = ctx.currentTime + idx * 0.11;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.27);
+        });
+      }
+    };
+
+    /********************************************************************
+     * 3. UNIT ARCHETYPE DEFINITIONS & BALANCE CONSTANTS
+     ********************************************************************/
+    const UNIT_DEFS = {
+      scout: {
+        id: 'scout',
+        name: 'Scout',
+        cost: 2,
+        maxHp: 160,
+        speed: 0.165,          // Z units per second (crosses arena in ~6s)
+        damage: 28,
+        gateDamage: 45,
+        attackInterval: 0.55,  // Rapid dual-dagger strikes
+        meleeRangeZ: 0.055,
+        knockbackMult: 1.15,   // Lightweight, knocked back further
+        radius: 15,
+        heightOffset: 28
+      },
+      bruiser: {
+        id: 'bruiser',
+        name: 'Bruiser',
+        cost: 4,
+        maxHp: 420,
+        speed: 0.095,          // Balanced vanguard stride
+        damage: 65,
+        gateDamage: 110,
+        attackInterval: 1.0,
+        meleeRangeZ: 0.062,
+        knockbackMult: 0.85,
+        radius: 20,
+        heightOffset: 36
+      },
+      golem: {
+        id: 'golem',
+        name: 'Golem',
+        cost: 6,
+        maxHp: 1100,
+        speed: 0.054,          // Slow unstoppable colossus
+        damage: 145,
+        gateDamage: 220,
+        attackInterval: 1.55,
+        meleeRangeZ: 0.072,
+        knockbackMult: 0.25,   // 75% resistant to slingshot knockback!
+        radius: 28,
+        heightOffset: 48
+      }
+    };
+
+    const LANE_X = [-0.58, 0.0, 0.58]; // Left, Center, Right normalized worldX coordinates
+    const LANE_NAMES = ['LEFT LANE', 'CENTER LANE', 'RIGHT LANE'];
+
+    /********************************************************************
+     * 4. HIGH-ANGLE 2.5D PERSPECTIVE PROJECTION ENGINE
+     ********************************************************************/
+    class Perspective25D {
+      constructor(width, height) {
+        this.resize(width, height);
+      }
+
+      resize(width, height) {
+        this.width = width;
+        this.height = height;
+        this.centerX = width * 0.5;
+        // Position bottom gate (z=0) flush just above bottom HUD (~73.5% height)
+        // and top gate (z=1) below top HUD (~14.5% height)
+        this.bottomY = height * 0.725;
+        this.topY = height * 0.148;
+        this.baseHalfWidth = width * 0.445;
+      }
+
+      // Mandatory High-Angle Clash Royale perspective formula: scale = 1 / (1 + z * 0.45)
+      getScale(z) {
+        return 1 / (1 + z * 0.45);
+      }
+
+      // Project (worldX in [-1..1], z in [0..1], elevation h in pixels) -> { x, y, scale }
+      project(worldX, z, h = 0) {
+        const scale = this.getScale(z);
+        // Perspective-correct Z interpolation so ground stripes foreshorten naturally
+        const perspZ = (z * 1.45) / (1 + z * 0.45);
+        const groundY = this.bottomY - perspZ * (this.bottomY - this.topY);
+        const screenX = this.centerX + worldX * (this.baseHalfWidth * scale);
+        const screenY = groundY - h * scale;
+        return { x: screenX, y: screenY, groundY, scale };
+      }
+
+      // Inverse projection: convert screen (sx, sy) -> { worldX, z, laneIndex }
+      unproject(sx, sy) {
+        const clampedY = Phaser.Math.Clamp(sy, this.topY, this.bottomY);
+        const perspZ = (this.bottomY - clampedY) / (this.bottomY - this.topY);
+        // Invert perspZ = (1.45 * z) / (1 + 0.45 * z)  =>  z = perspZ / (1.45 - 0.45 * perspZ)
+        const z = Phaser.Math.Clamp(perspZ / Math.max(0.01, 1.45 - 0.45 * perspZ), 0, 1);
+        const scale = this.getScale(z);
+        const worldX = Phaser.Math.Clamp((sx - this.centerX) / (this.baseHalfWidth * scale), -1.1, 1.1);
+
+        // Snap to nearest of the 3 tactical lanes
+        let laneIndex = 1;
+        let bestDist = Infinity;
+        for (let i = 0; i < 3; i++) {
+          const d = Math.abs(worldX - LANE_X[i]);
+          if (d < bestDist) {
+            bestDist = d;
+            laneIndex = i;
+          }
+        }
+        return { worldX, z, laneIndex };
+      }
+    }
+
+    /********************************************************************
+     * 5. MAIN PHASER 3 TACTICAL BATTLE SCENE (WITH OBJECT POOLING)
+     ********************************************************************/
+    class ArenaBattleScene extends Phaser.Scene {
+      constructor() {
+        super('ArenaBattleScene');
+      }
+
+      create() {
+        this.persp = new Perspective25D(this.scale.width, this.scale.height);
+
+        // Static Arena RenderTexture (Lush mowed grass turf, dirt road, carved stone walls, gate masonry)
+        this.arenaRT = this.add.renderTexture(0, 0, this.scale.width, this.scale.height).setOrigin(0, 0).setDepth(0);
+
+        // Dynamic Graphics Layers sorted by depth
+        this.groundFxGfx = this.add.graphics().setDepth(2);   // Lane highlights, target reticles, shadows, shockwaves
+        this.entitiesGfx = this.add.graphics().setDepth(5);   // Depth-sorted troops, gates portcullis, boulders, slingshots
+        this.vfxOverlayGfx = this.add.graphics().setDepth(8); // Trajectory arc, stun stars, slash arcs, braziers
+
+        // Pre-allocate Object Pools to prevent GC stutters
+        this.initObjectPools();
+
+        // Match & Entity State
+        this.matchActive = false;
+        this.aiDifficulty = 'normal';
+        this.ambientTime = 0;
+
+        this.resetBattleState();
+        this.bakeStaticArena();
+        this.setupInputHandlers();
+
+        // Handle responsive resize
+        this.scale.on('resize', (gameSize) => {
+          this.persp.resize(gameSize.width, gameSize.height);
+          this.arenaRT.resize(gameSize.width, gameSize.height);
+          this.bakeStaticArena();
+        });
+      }
+
+      initObjectPools() {
+        // 1. Troop Pool (Max 40 active units simultaneously)
+        this.troopPool = [];
+        for (let i = 0; i < 40; i++) {
+          this.troopPool.push({
+            active: false,
+            uid: i,
+            team: 'player',     // 'player' | 'enemy'
+            type: 'scout',      // 'scout' | 'bruiser' | 'golem'
+            lane: 1,
+            worldX: 0,
+            z: 0,
+            hp: 100,
+            maxHp: 100,
+            speed: 0.1,
+            damage: 20,
+            gateDamage: 40,
+            attackInterval: 1.0,
+            attackTimer: 0,
+            attackAnimTime: 0,
+            walkPhase: 0,
+            hitFlashTime: 0,
+            stunTime: 0,
+            knockbackVelZ: 0,
+            knockbackMult: 1.0,
+            dustTimer: 0,
+            targetUnit: null
+          });
+        }
+
+        // 2. Boulder Pool (Slingshot projectiles for Player & AI)
+        this.boulderPool = [];
+        for (let i = 0; i < 16; i++) {
+          this.boulderPool.push({
+            active: false,
+            team: 'player',
+            startX: 0,
+            startZ: 0,
+            targetX: 0,
+            targetZ: 0.5,
+            worldX: 0,
+            z: 0,
+            height: 0,
+            elapsed: 0,
+            duration: 0.75,
+            peakHeight: 170,
+            bounced: false,
+            rotation: 0,
+            damage: 115,
+            splashRadiusZ: 0.125,
+            splashRadiusX: 0.34,
+            knockbackImpulse: 0.24
+          });
+        }
+
+        // 3. Particle Pool (Dust puffs, stone fragments, slash sparks, flame embers)
+        this.particlePool = [];
+        for (let i = 0; i < 120; i++) {
+          this.particlePool.push({
+            active: false,
+            worldX: 0,
+            z: 0,
+            height: 0,
+            vx: 0,
+            vz: 0,
+            vh: 0,
+            size: 5,
+            color: 0xffffff,
+            alpha: 1,
+            life: 0,
+            maxLife: 0.5,
+            gravity: 0
+          });
+        }
+
+        // 4. Shockwave & Slash Arc Pool
+        this.shockwavePool = [];
+        for (let i = 0; i < 20; i++) {
+          this.shockwavePool.push({
+            active: false,
+            kind: 'ring', // 'ring' | 'slash'
+            worldX: 0,
+            z: 0,
+            height: 0,
+            color: 0x38bdf8,
+            life: 0,
+            maxLife: 0.35,
+            maxRadius: 48,
+            dir: 1
+          });
+        }
+
+        // 5. Floating Damage Text Pool (Phaser Text objects reused without allocation)
+        this.floatingTextPool = [];
+        for (let i = 0; i < 24; i++) {
+          const txt = this.add.text(0, 0, '', {
+            fontFamily: 'Russo One, sans-serif',
+            fontSize: '15px',
+            color: '#ffffff',
+            stroke: '#090d16',
+            strokeThickness: 4
+          }).setOrigin(0.5, 0.5).setDepth(12).setVisible(false);
+
+          this.floatingTextPool.push({
+            active: false,
+            textObj: txt,
+            worldX: 0,
+            z: 0,
+            height: 30,
+            life: 0,
+            maxLife: 0.75
+          });
+        }
+      }
+
+      resetBattleState() {
+        // Deactivate all pooled items
+        this.troopPool.forEach(t => { t.active = false; });
+        this.boulderPool.forEach(b => { b.active = false; });
+        this.particlePool.forEach(p => { p.active = false; });
+        this.shockwavePool.forEach(s => { s.active = false; });
+        this.floatingTextPool.forEach(f => {
+          f.active = false;
+          f.textObj.setVisible(false);
+        });
+
+        // Gate Health & Shake Timers
+        this.maxGateHp = 1500;
+        this.playerGateHp = 1500;
+        this.enemyGateHp = 1500;
+        this.playerGateShake = 0;
+        this.enemyGateShake = 0;
+
+        // Elixir & Match Timer (2:30 = 150 seconds)
+        this.elixir = 5.0;
+        this.maxElixir = 10.0;
+        this.matchTimeLeft = 150.0;
+        this.timerAccum = 0;
+
+        // Player Slingshot Aiming State
+        this.slingshot = {
+          isDragging: false,
+          pointerId: null,
+          dragStartX: 0,
+          dragStartY: 0,
+          pullX: 0,       // Normalized -1..1 horizontal pull
+          pullDepth: 0,   // Normalized 0..1 downward pull power
+          aimWorldX: 0,
+          aimZ: 0.45,
+          cooldown: 0,
+          maxCooldown: 0.55
+        };
+
+        // Opponent AI State (Top Slingshot & Card Spawner)
+        this.ai = {
+          elixir: 5.0,
+          spawnTimer: 2.2,
+          slingshotTimer: 3.4,
+          warningActive: false,
+          warningElapsed: 0,
+          warningDuration: 1.25, // 1.25s red telegraph circle before launch
+          aimWorldX: 0,
+          aimZ: 0.45
+        };
+
+        // Card Deployment State (Supports both Tap-Card-Tap-Lane and Drag-Card-To-Lane)
+        this.deployState = {
+          selectedUnit: null,
+          isDraggingCard: false,
+          hoverLane: -1,
+          hoverZ: 0.18
+        };
+
+        // Match Statistics
+        this.stats = {
+          stonesFired: 0,
+          troopsSpawned: 0
+        };
+
+        this.updateHudElements();
+      }
+
+      /********************************************************************
+       * 6. LUSH SUNLIT GREEN ARENA & 2.5D FORTRESS STATIC RENDERER
+       ********************************************************************/
+      bakeStaticArena() {
+        const g = this.make.graphics({ x: 0, y: 0, add: false });
+        const W = this.scale.width;
+        const H = this.scale.height;
+
+        // 1. Deep Forest Perimeter Backdrop
+        g.fillStyle(0x0c2414, 1);
+        g.fillRect(0, 0, W, H);
+
+        // Sunlit Top Horizon Glow
+        g.fillGradientStyle(0x1e5c2e, 0x1e5c2e, 0x0f2d18, 0x0f2d18, 1);
+        g.fillRect(0, 0, W, this.persp.topY + 30);
+
+        // 2. Alternating Sunlit Green Mowed Lawn Perspective Stripes (16 horizontal bands from z=0 to z=1)
+        const numStripes = 16;
+        for (let i = 0; i < numStripes; i++) {
+          const z0 = i / numStripes;
+          const z1 = (i + 1) / numStripes;
+          const pBL = this.persp.project(-1.04, z0);
+          const pBR = this.persp.project(1.04, z0);
+          const pTL = this.persp.project(-1.04, z1);
+          const pTR = this.persp.project(1.04, z1);
+
+          // Vibrant Emerald (#278d39) & Sunlit Meadow Green (#32a846)
+          const stripeColor = i % 2 === 0 ? 0x268e38 : 0x32a846;
+          g.fillStyle(stripeColor, 1);
+          g.beginPath();
+          g.moveTo(pBL.x, pBL.y);
+          g.lineTo(pBR.x, pBR.y);
+          g.lineTo(pTR.x, pTR.y);
+          g.lineTo(pTL.x, pTL.y);
+          g.closePath();
+          g.fillPath();
+        }
+
+        // 3. Subtle Vertical Mowed Lane Sheen & Central Worn Dirt Battle Path
+        for (let laneIdx = 0; laneIdx < 3; laneIdx++) {
+          const lx = LANE_X[laneIdx];
+          const halfLaneW = laneIdx === 1 ? 0.17 : 0.15;
+          const pBL = this.persp.project(lx - halfLaneW, 0.02);
+          const pBR = this.persp.project(lx + halfLaneW, 0.02);
+          const pTR = this.persp.project(lx + halfLaneW, 0.98);
+          const pTL = this.persp.project(lx - halfLaneW, 0.98);
+
+          if (laneIdx === 1) {
+            // Worn Golden-Dirt Battle Spine in Center Lane
+            g.fillStyle(0x6e683b, 0.38);
+            g.beginPath();
+            g.moveTo(pBL.x, pBL.y);
+            g.lineTo(pBR.x, pBR.y);
+            g.lineTo(pTR.x, pTR.y);
+            g.lineTo(pTL.x, pTL.y);
+            g.closePath();
+            g.fillPath();
+          } else {
+            // Sunlit Side Lane Path Highlight
+            g.fillStyle(0x52c462, 0.14);
+            g.beginPath();
+            g.moveTo(pBL.x, pBL.y);
+            g.lineTo(pBR.x, pBR.y);
+            g.lineTo(pTR.x, pTR.y);
+            g.lineTo(pTL.x, pTL.y);
+            g.closePath();
+            g.fillPath();
+          }
+        }
+
+        // 4. Procedural Grass-Tuft Blades & Wildflower Details across the turf
+        const rng = new Phaser.Math.RandomDataGenerator(['clash-meadow-seed']);
+        for (let i = 0; i < 85; i++) {
+          const gx = rng.realInRange(-0.92, 0.92);
+          const gz = rng.realInRange(0.04, 0.96);
+          const gp = this.persp.project(gx, gz);
+          const s = gp.scale;
+
+          g.fillStyle(i % 3 === 0 ? 0x4ade80 : 0x186326, 0.65);
+          // 3 little grass blades per tuft
+          g.fillTriangle(gp.x - 3 * s, gp.y, gp.x - 1 * s, gp.y, gp.x - 4 * s, gp.y - 6 * s);
+          g.fillTriangle(gp.x - 1 * s, gp.y, gp.x + 2 * s, gp.y, gp.x + 0.5 * s, gp.y - 8 * s);
+          g.fillTriangle(gp.x + 2 * s, gp.y, gp.x + 4 * s, gp.y, gp.x + 5 * s, gp.y - 5 * s);
+        }
+
+        // 5. Crisp Glowing Tactical Lane Markings & Midfield Clash Line (z = 0.5)
+        const midL = this.persp.project(-1.02, 0.5);
+        const midR = this.persp.project(1.02, 0.5);
+        g.lineStyle(2, 0xa7f3d0, 0.35);
+        g.beginPath();
+        g.moveTo(midL.x, midL.y);
+        g.lineTo(midR.x, midR.y);
+        g.strokePath();
+
+        // Dashed Lane Divider Lines at worldX = -0.29 and +0.29
+        [-0.29, 0.29].forEach(divX => {
+          for (let s = 0; s < 14; s += 2) {
+            const zA = 0.06 + (s / 14) * 0.88;
+            const zB = 0.06 + ((s + 1) / 14) * 0.88;
+            const pA = this.persp.project(divX, zA);
+            const pB = this.persp.project(divX, zB);
+            g.lineStyle(2 * pA.scale, 0xd9f99d, 0.32);
+            g.beginPath();
+            g.moveTo(pA.x, pA.y);
+            g.lineTo(pB.x, pB.y);
+            g.strokePath();
+          }
+        });
+
+        // Subtle Chevron Arrows in each lane
+        LANE_X.forEach(lx => {
+          [0.24, 0.5, 0.76].forEach(cz => {
+            const cp = this.persp.project(lx, cz);
+            const s = cp.scale;
+            g.lineStyle(2 * s, 0xbbf7d0, 0.26);
+            g.beginPath();
+            g.moveTo(cp.x - 12 * s, cp.y + 5 * s);
+            g.lineTo(cp.x, cp.y - 5 * s);
+            g.lineTo(cp.x + 12 * s, cp.y + 5 * s);
+            g.strokePath();
+          });
+        });
+
+        // 6. 2.5D Carved Stone Stadium Side Walls & Brazier Pillars (Left & Right Edges)
+        [-1, 1].forEach(side => {
+          const innerX = side * 1.03;
+          const outerX = side * 1.17;
+          const wallSegments = 10;
+
+          for (let s = 0; s < wallSegments; s++) {
+            const z0 = s / wallSegments;
+            const z1 = (s + 1) / wallSegments;
+            const pIn0 = this.persp.project(innerX, z0, 0);
+            const pIn1 = this.persp.project(innerX, z1, 0);
+            const pTopIn0 = this.persp.project(innerX, z0, 24);
+            const pTopIn1 = this.persp.project(innerX, z1, 24);
+            const pTopOut0 = this.persp.project(outerX, z0, 24);
+            const pTopOut1 = this.persp.project(outerX, z1, 24);
+
+            // Inner vertical wall face
+            g.fillStyle(s % 2 === 0 ? 0x334155 : 0x3e4c63, 1);
+            g.beginPath();
+            g.moveTo(pIn0.x, pIn0.y);
+            g.lineTo(pIn1.x, pIn1.y);
+            g.lineTo(pTopIn1.x, pTopIn1.y);
+            g.lineTo(pTopIn0.x, pTopIn0.y);
+            g.closePath();
+            g.fillPath();
+
+            // Top stone parapet cap
+            g.fillStyle(s % 2 === 0 ? 0x64748b : 0x475569, 1);
+            g.beginPath();
+            g.moveTo(pTopIn0.x, pTopIn0.y);
+            g.lineTo(pTopIn1.x, pTopIn1.y);
+            g.lineTo(pTopOut1.x, pTopOut1.y);
+            g.lineTo(pTopOut0.x, pTopOut0.y);
+            g.closePath();
+            g.fillPath();
+            g.lineStyle(1, 0x1e293b, 0.8);
+            g.strokePath();
+          }
+        });
+
+        // 7. Bottom Apron Turf behind Player Slingshot (Framed by Cobblestone Battlement)
+        const pBotL = this.persp.project(-1.15, 0);
+        const pBotR = this.persp.project(1.15, 0);
+        g.fillStyle(0x164e24, 1);
+        g.fillRect(0, pBotL.y, W, H - pBotL.y);
+        g.lineStyle(3, 0x475569, 0.9);
+        g.beginPath();
+        g.moveTo(pBotL.x, pBotL.y);
+        g.lineTo(pBotR.x, pBotR.y);
+        g.strokePath();
+
+        // Commit to RenderTexture and destroy temporary graphics
+        this.arenaRT.clear();
+        this.arenaRT.draw(g);
+        g.destroy();
+      }
+
+      /********************************************************************
+       * 7. INPUT HANDLING: SLINGSHOT DRAG & TROOP CARD DEPLOYMENT
+       ********************************************************************/
+      setupInputHandlers() {
+        // Phaser Canvas Pointer Down: Either deploy selected card to lane OR start pulling Slingshot
+        this.input.on('pointerdown', (pointer) => {
+          if (!this.matchActive) return;
+
+          const worldPos = this.persp.unproject(pointer.x, pointer.y);
+
+          // Case A: Player tapped a troop card first, and now taps a lane on the turf
+          if (this.deployState.selectedUnit) {
+            // If tapping in the arena above the slingshot band, deploy to that lane!
+            if (pointer.y < this.persp.bottomY + 15 && pointer.y > this.persp.topY) {
+              this.tryDeployTroop(this.deployState.selectedUnit, worldPos.laneIndex);
+              this.clearCardSelection();
+              return;
+            }
+          }
+
+          // Case B: Grab Slingshot! Allow starting drag anywhere in bottom half of screen (including over passive bottom HUD)
+          if (pointer.y >= this.persp.bottomY - this.scale.height * 0.25) {
+            this.slingshot.isDragging = true;
+            this.slingshot.pointerId = pointer.id;
+            const anchor = this.persp.project(0, -0.02, 26);
+            this.slingshot.dragStartX = anchor.x;
+            this.slingshot.dragStartY = anchor.y;
+            this.updateSlingshotAim(pointer.x, pointer.y);
+            TMA.hapticImpact('light');
+            SoundFX.playPull(0.2);
+          }
+        });
+
+        this.input.on('pointermove', (pointer) => {
+          if (!this.matchActive) return;
+          if (this.slingshot.isDragging && pointer.id === this.slingshot.pointerId) {
+            this.updateSlingshotAim(pointer.x, pointer.y);
+          }
+        });
+
+        const releaseSlingshot = (pointer) => {
+          if (!this.matchActive) return;
+          if (this.slingshot.isDragging && pointer.id === this.slingshot.pointerId) {
+            this.slingshot.isDragging = false;
+            this.slingshot.pointerId = null;
+            if (this.slingshot.pullDepth > 0.16 && this.slingshot.cooldown <= 0) {
+              this.firePlayerBoulder();
+            }
+          }
+        };
+
+        this.input.on('pointerup', releaseSlingshot);
+        this.input.on('pointerupoutside', releaseSlingshot);
+
+        // Setup DOM Troop Card Interactions (Tap-to-Select OR Drag-and-Drop onto Lane)
+        this.setupDomCardInteractions();
+      }
+
+      updateSlingshotAim(px, py) {
+        const anchor = this.persp.project(0, -0.02, 26);
+        const maxPullPx = Math.min(135, this.scale.height * 0.17);
+        const dx = px - anchor.x;
+        const dy = Math.max(0, py - (anchor.y - 18)); // Pulling downward increases power
+
+        const prevDepth = this.slingshot.pullDepth;
+        this.slingshot.pullDepth = Phaser.Math.Clamp(dy / maxPullPx, 0, 1);
+        this.slingshot.pullX = Phaser.Math.Clamp(dx / (this.scale.width * 0.34), -1, 1);
+
+        // Pulling left aims right (authentic slingshot) or direct aim assist:
+        // On mobile portrait games, counter-pulling left to shoot right feels physical, while slight direct assist near center feels intuitive:
+        this.slingshot.aimWorldX = Phaser.Math.Clamp(-this.slingshot.pullX * 0.92, -0.88, 0.88);
+        this.slingshot.aimZ = Phaser.Math.Clamp(0.14 + this.slingshot.pullDepth * 0.84, 0.16, 0.98);
+
+        if (Math.abs(this.slingshot.pullDepth - prevDepth) > 0.22) {
+          TMA.hapticImpact('light');
+          SoundFX.playPull(this.slingshot.pullDepth);
+        }
+      }
+
+      setupDomCardInteractions() {
+        const cards = document.querySelectorAll('.troop-card');
+        const shell = document.getElementById('game-shell');
+
+        let draggingCardEl = null;
+        let dragUnitType = null;
+        let startClientX = 0;
+        let startClientY = 0;
+        let movedSignificantly = false;
+
+        const getCanvasRelativePos = (clientX, clientY) => {
+          const rect = shell.getBoundingClientRect();
+          const x = ((clientX - rect.left) / rect.width) * this.scale.width;
+          const y = ((clientY - rect.top) / rect.height) * this.scale.height;
+          return { x, y };
+        };
+
+        cards.forEach(card => {
+          card.addEventListener('pointerdown', (e) => {
+            if (!this.matchActive) return;
+            e.stopPropagation();
+            const unitType = card.getAttribute('data-unit');
+            const def = UNIT_DEFS[unitType];
+            if (!def || this.elixir < def.cost) {
+              this.showTacticalToast('Not Enough Elixir!');
+              TMA.hapticNotification('error');
+              return;
+            }
+
+            draggingCardEl = card;
+            dragUnitType = unitType;
+            startClientX = e.clientX;
+            startClientY = e.clientY;
+            movedSignificantly = false;
+            card.setPointerCapture(e.pointerId);
+            TMA.hapticImpact('light');
+          });
+
+          card.addEventListener('pointermove', (e) => {
+            if (!draggingCardEl || draggingCardEl !== card) return;
+            const dist = Math.hypot(e.clientX - startClientX, e.clientY - startClientY);
+            if (dist > 12) {
+              movedSignificantly = true;
+              this.deployState.isDraggingCard = true;
+              this.deployState.selectedUnit = dragUnitType;
+
+              const pos = getCanvasRelativePos(e.clientX, e.clientY);
+              const world = this.persp.unproject(pos.x, pos.y);
+              this.deployState.hoverLane = world.laneIndex;
+              this.deployState.hoverZ = Phaser.Math.Clamp(world.z, 0.08, 0.35);
+            }
+          });
+
+          const finishCardPointer = (e) => {
+            if (!draggingCardEl || draggingCardEl !== card) return;
+            try { card.releasePointerCapture(e.pointerId); } catch (_) {}
+
+            const pos = getCanvasRelativePos(e.clientX, e.clientY);
+
+            if (movedSignificantly && pos.y < this.persp.bottomY + 25) {
+              // Released onto battlefield -> Deploy immediately in hovered lane!
+              const world = this.persp.unproject(pos.x, pos.y);
+              this.tryDeployTroop(dragUnitType, world.laneIndex);
+              this.clearCardSelection();
+            } else {
+              // Tapped Card: If already selected, quick-deploy to Center (or hovered) lane; otherwise select it and show lane guides!
+              if (this.deployState.selectedUnit === dragUnitType && !movedSignificantly) {
+                this.tryDeployTroop(dragUnitType, 1);
+                this.clearCardSelection();
+              } else {
+                this.selectCardForTapDeploy(dragUnitType);
+              }
+            }
+
+            draggingCardEl = null;
+            dragUnitType = null;
+            this.deployState.isDraggingCard = false;
+          };
+
+          card.addEventListener('pointerup', finishCardPointer);
+          card.addEventListener('pointercancel', finishCardPointer);
+        });
+      }
+
+      selectCardForTapDeploy(unitType) {
+        this.deployState.selectedUnit = unitType;
+        document.querySelectorAll('.troop-card').forEach(c => {
+          c.classList.toggle('selected-card', c.getAttribute('data-unit') === unitType);
+        });
+        const pill = document.getElementById('deploy-mode-pill');
+        if (pill) pill.classList.remove('hidden');
+      }
+
+      clearCardSelection() {
+        this.deployState.selectedUnit = null;
+        this.deployState.isDraggingCard = false;
+        this.deployState.hoverLane = -1;
+        document.querySelectorAll('.troop-card').forEach(c => c.classList.remove('selected-card'));
+        const pill = document.getElementById('deploy-mode-pill');
+        if (pill) pill.classList.add('hidden');
+      }
+
+      showTacticalToast(msg) {
+        const toast = document.getElementById('tactical-toast');
+        if (!toast) return;
+        toast.textContent = msg;
+        toast.classList.remove('opacity-0', '-translate-y-2');
+        toast.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(this._toastTimeout);
+        this._toastTimeout = setTimeout(() => {
+          toast.classList.add('opacity-0', '-translate-y-2');
+          toast.classList.remove('opacity-100', 'translate-y-0');
+        }, 1600);
+      }
+
+      /********************************************************************
+       * 8. OBJECT-POOLED SPAWNERS (TROOPS, BOULDERS, VFX, DAMAGE TEXT)
+       ********************************************************************/
+      tryDeployTroop(unitType, laneIndex) {
+        const def = UNIT_DEFS[unitType];
+        if (!def || this.elixir < def.cost) return false;
+
+        this.elixir -= def.cost;
+        this.spawnTroop('player', unitType, laneIndex, 0.08);
+        this.stats.troopsSpawned++;
+        TMA.hapticImpact('medium');
+        SoundFX.playSpawn(unitType);
+        this.updateHudElements();
+        return true;
+      }
+
+      spawnTroop(team, unitType, laneIndex, startZ) {
+        const slot = this.troopPool.find(t => !t.active);
+        if (!slot) return null;
+
+        const def = UNIT_DEFS[unitType];
+        const jitterX = (Math.random() - 0.5) * 0.06;
+
+        slot.active = true;
+        slot.team = team;
+        slot.type = unitType;
+        slot.lane = laneIndex;
+        slot.worldX = LANE_X[laneIndex] + jitterX;
+        slot.z = startZ;
+        slot.hp = def.maxHp;
+        slot.maxHp = def.maxHp;
+        slot.speed = def.speed;
+        slot.damage = def.damage;
+        slot.gateDamage = def.gateDamage;
+        slot.attackInterval = def.attackInterval;
+        slot.attackTimer = 0.2;
+        slot.attackAnimTime = 0;
+        slot.walkPhase = Math.random() * Math.PI * 2;
+        slot.hitFlashTime = 0;
+        slot.stunTime = 0;
+        slot.knockbackVelZ = 0;
+        slot.knockbackMult = def.knockbackMult;
+        slot.dustTimer = 0;
+        slot.targetUnit = null;
+
+        // Spawn deployment ring & particles
+        this.spawnShockwave('ring', slot.worldX, slot.z, 2, team === 'player' ? 0x38bdf8 : 0xf43f5e, 34, 0.35);
+        this.spawnBurstParticles(slot.worldX, slot.z, 8, team === 'player' ? 0x38bdf8 : 0xf43f5e, 6);
+        return slot;
+      }
+
+      firePlayerBoulder() {
+        const slot = this.boulderPool.find(b => !b.active);
+        if (!slot) return;
+
+        slot.active = true;
+        slot.team = 'player';
+        slot.startX = 0;
+        slot.startZ = 0.0;
+        slot.targetX = this.slingshot.aimWorldX;
+        slot.targetZ = this.slingshot.aimZ;
+        slot.worldX = 0;
+        slot.z = 0;
+        slot.height = 26;
+        slot.elapsed = 0;
+        slot.duration = 0.52 + this.slingshot.aimZ * 0.34;
+        slot.peakHeight = 125 + this.slingshot.pullDepth * 95;
+        slot.bounced = false;
+        slot.rotation = 0;
+        slot.damage = 125;
+        slot.splashRadiusZ = 0.135;
+        slot.splashRadiusX = 0.36;
+        slot.knockbackImpulse = 0.27;
+
+        this.slingshot.cooldown = this.slingshot.maxCooldown;
+        this.slingshot.pullDepth = 0;
+        this.stats.stonesFired++;
+
+        // Hide tutorial hint after first shot
+        const hint = document.getElementById('slingshot-hint-pill');
+        if (hint) hint.style.display = 'none';
+
+        TMA.hapticImpact('medium');
+        SoundFX.playShoot();
+      }
+
+      fireAiBoulder(targetX, targetZ) {
+        const slot = this.boulderPool.find(b => !b.active);
+        if (!slot) return;
+
+        slot.active = true;
+        slot.team = 'enemy';
+        slot.startX = 0;
+        slot.startZ = 1.0;
+        slot.targetX = targetX;
+        slot.targetZ = targetZ;
+        slot.worldX = 0;
+        slot.z = 1.0;
+        slot.height = 24;
+        slot.elapsed = 0;
+        slot.duration = 0.65 + (1 - targetZ) * 0.25;
+        slot.peakHeight = 145;
+        slot.bounced = false;
+        slot.rotation = 0;
+        slot.damage = this.aiDifficulty === 'veteran' ? 115 : 95;
+        slot.splashRadiusZ = 0.12;
+        slot.splashRadiusX = 0.33;
+        slot.knockbackImpulse = 0.23;
+
+        SoundFX.playShoot();
+      }
+
+      spawnShockwave(kind, worldX, z, height, color, maxRadius = 48, maxLife = 0.35, dir = 1) {
+        const s = this.shockwavePool.find(item => !item.active);
+        if (!s) return;
+        s.active = true;
+        s.kind = kind;
+        s.worldX = worldX;
+        s.z = z;
+        s.height = height;
+        s.color = color;
+        s.life = 0;
+        s.maxLife = maxLife;
+        s.maxRadius = maxRadius;
+        s.dir = dir;
+      }
+
+      spawnBurstParticles(worldX, z, height, color, count = 8, gravity = 180) {
+        for (let i = 0; i < count; i++) {
+          const p = this.particlePool.find(item => !item.active);
+          if (!p) break;
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 0.15 + Math.random() * 0.35;
+          p.active = true;
+          p.worldX = worldX;
+          p.z = z;
+          p.height = height;
+          p.vx = Math.cos(angle) * speed;
+          p.vz = Math.sin(angle) * speed * 0.45;
+          p.vh = 45 + Math.random() * 85;
+          p.size = 3.5 + Math.random() * 4.5;
+          p.color = color;
+          p.alpha = 1;
+          p.life = 0;
+          p.maxLife = 0.32 + Math.random() * 0.25;
+          p.gravity = gravity;
+        }
+      }
+
+      spawnFloatingText(worldX, z, height, text, color = '#ffffff') {
+        const f = this.floatingTextPool.find(item => !item.active);
+        if (!f) return;
+        f.active = true;
+        f.worldX = worldX + (Math.random() - 0.5) * 0.06;
+        f.z = z;
+        f.height = height;
+        f.life = 0;
+        f.maxLife = 0.72;
+        f.textObj.setText(text);
+        f.textObj.setColor(color);
+        f.textObj.setAlpha(1);
+        f.textObj.setVisible(true);
+      }
+
+      /********************************************************************
+       * 9. DETERMINISTIC MAIN UPDATE LOOP (CLAMPED DELTA <= 50ms)
+       ********************************************************************/
+      update(time, rawDelta) {
+        // Strict delta clamping for low-end mobile WebViews
+        const dt = Math.min(rawDelta, 50) / 1000;
+        this.ambientTime += dt;
+
+        // Update FPS telemetry badge periodically
+        if (Math.floor(time / 500) !== this._lastFpsTick) {
+          this._lastFpsTick = Math.floor(time / 500);
+          const fpsEl = document.getElementById('fps-counter');
+          if (fpsEl) fpsEl.textContent = `${Math.round(this.game.loop.actualFps)} FPS`;
+        }
+
+        if (this.matchActive) {
+          this.updateTimersAndElixir(dt);
+          this.updateOpponentAI(dt);
+          this.updateBoulders(dt);
+          this.updateTroops(dt);
+        }
+
+        this.updateParticlesAndVfx(dt);
+        this.renderDynamicFrame();
+      }
+
+      updateTimersAndElixir(dt) {
+        // Match countdown (150s)
+        this.matchTimeLeft = Math.max(0, this.matchTimeLeft - dt);
+        const isDoubleElixir = this.matchTimeLeft <= 45;
+        const regenRate = isDoubleElixir ? 1.45 : 0.85;
+
+        this.elixir = Math.min(this.maxElixir, this.elixir + regenRate * dt);
+        if (this.slingshot.cooldown > 0) {
+          this.slingshot.cooldown = Math.max(0, this.slingshot.cooldown - dt);
+        }
+        if (this.playerGateShake > 0) this.playerGateShake = Math.max(0, this.playerGateShake - dt * 4);
+        if (this.enemyGateShake > 0) this.enemyGateShake = Math.max(0, this.enemyGateShake - dt * 4);
+
+        // Refresh DOM HUD at ~15Hz to keep DOM layout mutations featherlight
+        this.timerAccum += dt;
+        if (this.timerAccum >= 0.065) {
+          this.timerAccum = 0;
+          this.updateHudElements(isDoubleElixir);
+        }
+
+        // Check time expiry win/loss condition
+        if (this.matchTimeLeft <= 0) {
+          this.endMatch(this.playerGateHp >= this.enemyGateHp, 'Time Expired!');
+        }
+      }
+
+      updateOpponentAI(dt) {
+        const isDoubleElixir = this.matchTimeLeft <= 45;
+        const aiRegen = (isDoubleElixir ? 1.42 : 0.82) * (this.aiDifficulty === 'veteran' ? 1.15 : 0.96);
+        this.ai.elixir = Math.min(10, this.ai.elixir + aiRegen * dt);
+
+        // 1. AI Troop Deployment Logic
+        this.ai.spawnTimer -= dt;
+        if (this.ai.spawnTimer <= 0) {
+          this.ai.spawnTimer = this.aiDifficulty === 'veteran' ? 1.7 + Math.random() * 1.4 : 2.3 + Math.random() * 1.8;
+
+          // Analyze lanes: find lane where player is pushing hardest or pick strategic lane
+          let chosenLane = Math.floor(Math.random() * 3);
+          let highestThreatZ = -1;
+          for (let i = 0; i < this.troopPool.length; i++) {
+            const t = this.troopPool[i];
+            if (t.active && t.team === 'player' && t.z > highestThreatZ) {
+              highestThreatZ = t.z;
+              chosenLane = t.lane;
+            }
+          }
+
+          // Choose unit archetype based on available elixir
+          let pick = 'scout';
+          const roll = Math.random();
+          if (this.ai.elixir >= 6 && roll < 0.42) {
+            pick = 'golem';
+          } else if (this.ai.elixir >= 4 && roll < 0.78) {
+            pick = 'bruiser';
+          } else if (this.ai.elixir >= 2) {
+            pick = 'scout';
+          }
+
+          const def = UNIT_DEFS[pick];
+          if (this.ai.elixir >= def.cost) {
+            this.ai.elixir -= def.cost;
+            this.spawnTroop('enemy', pick, chosenLane, 0.92);
+          }
+        }
+
+        // 2. AI Top Slingshot Targeting & Warning Telegraph
+        if (this.ai.warningActive) {
+          this.ai.warningElapsed += dt;
+          if (this.ai.warningElapsed >= this.ai.warningDuration) {
+            this.ai.warningActive = false;
+            this.fireAiBoulder(this.ai.aimWorldX, this.ai.aimZ);
+          }
+        } else {
+          this.ai.slingshotTimer -= dt;
+          if (this.ai.slingshotTimer <= 0) {
+            this.ai.slingshotTimer = this.aiDifficulty === 'veteran' ? 2.6 + Math.random() * 1.2 : 3.6 + Math.random() * 1.6;
+
+            // Find best player troop target
+            const playerUnits = this.troopPool.filter(t => t.active && t.team === 'player');
+            if (playerUnits.length > 0) {
+              // Pick unit closest to AI gate or random advancing unit
+              playerUnits.sort((a, b) => b.z - a.z);
+              const target = playerUnits[0];
+              // Lead the target slightly along Z if it's moving
+              const leadZ = target.stunTime > 0 ? 0 : target.speed * 0.95;
+              this.ai.aimWorldX = Phaser.Math.Clamp(target.worldX, -0.8, 0.8);
+              this.ai.aimZ = Phaser.Math.Clamp(target.z + leadZ, 0.12, 0.88);
+              this.ai.warningActive = true;
+              this.ai.warningElapsed = 0;
+            }
+          }
+        }
+      }
+
+      updateBoulders(dt) {
+        for (let i = 0; i < this.boulderPool.length; i++) {
+          const b = this.boulderPool[i];
+          if (!b.active) continue;
+
+          b.elapsed += dt;
+          b.rotation += dt * 11;
+          const t = Phaser.Math.Clamp(b.elapsed / b.duration, 0, 1);
+
+          b.worldX = Phaser.Math.Linear(b.startX, b.targetX, t);
+          b.z = Phaser.Math.Linear(b.startZ, b.targetZ, t);
+          // Parabolic elevation arc: 4 * peak * t * (1 - t)
+          b.height = 4 * b.peakHeight * t * (1 - t);
+
+          if (t >= 1) {
+            if (!b.bounced) {
+              // Primary Ground Impact! Deal AoE damage, heavy Z-axis knockback, stun, and bounce once
+              this.resolveBoulderImpact(b);
+              b.bounced = true;
+              b.elapsed = 0;
+              b.duration = 0.28;
+              b.peakHeight = 36;
+              b.startX = b.targetX;
+              b.startZ = b.targetZ;
+              const bounceDirZ = b.team === 'player' ? 0.085 : -0.085;
+              b.targetZ = Phaser.Math.Clamp(b.targetZ + bounceDirZ, 0.02, 0.98);
+            } else {
+              // Secondary bounce finish: shatter into stone pebbles
+              this.spawnBurstParticles(b.worldX, b.z, 4, 0x94a3b8, 6, 220);
+              b.active = false;
+            }
+          }
+        }
+      }
+
+      resolveBoulderImpact(b) {
+        const impactColor = b.team === 'player' ? 0x38bdf8 : 0xf43f5e;
+        this.spawnShockwave('ring', b.worldX, b.z, 2, impactColor, 62, 0.42);
+        this.spawnBurstParticles(b.worldX, b.z, 6, 0x65a30d, 10, 220); // Turf clods
+        this.spawnBurstParticles(b.worldX, b.z, 8, 0xcbd5e1, 8, 250);  // Stone chips
+
+        this.cameras.main.shake(110, 0.0045);
+        if (b.team === 'player') {
+          TMA.hapticImpact('heavy');
+        }
+        SoundFX.playBoulderImpact();
+
+        let hitCount = 0;
+        const enemyTeam = b.team === 'player' ? 'enemy' : 'player';
+        const pushDir = b.team === 'player' ? 1 : -1; // Push enemy backward toward their own gate!
+
+        for (let i = 0; i < this.troopPool.length; i++) {
+          const unit = this.troopPool[i];
+          if (!unit.active || unit.team !== enemyTeam) continue;
+
+          const dx = Math.abs(unit.worldX - b.worldX) / b.splashRadiusX;
+          const dz = Math.abs(unit.z - b.z) / b.splashRadiusZ;
+          const distNorm = Math.hypot(dx, dz);
+
+          if (distNorm <= 1.05) {
+            hitCount++;
+            const falloff = Phaser.Math.Clamp(1.15 - distNorm * 0.45, 0.6, 1.0);
+            const dmg = Math.round(b.damage * falloff);
+            unit.hp -= dmg;
+            unit.hitFlashTime = 0.18;
+            unit.stunTime = Math.max(unit.stunTime, 1.05);
+
+            // Apply heavy Z-axis knockback scaled by unit's knockbackMult (Golem resists 75%!)
+            unit.knockbackVelZ = pushDir * b.knockbackImpulse * unit.knockbackMult * falloff;
+
+            this.spawnFloatingText(unit.worldX, unit.z, 38, `-${dmg}`, b.team === 'player' ? '#38bdf8' : '#fb7185');
+
+            if (unit.hp <= 0) {
+              this.killTroop(unit);
+            }
+          }
+        }
+
+        // Check if boulder directly clipped the enemy gate (at z >= 0.92 or z <= 0.08)
+        if (b.team === 'player' && b.z >= 0.90 && Math.abs(b.worldX) < 0.45) {
+          const gateChip = 45;
+          this.damageGate('enemy', gateChip, b.worldX, 0.96);
+        } else if (b.team === 'enemy' && b.z <= 0.10 && Math.abs(b.worldX) < 0.45) {
+          const gateChip = 35;
+          this.damageGate('player', gateChip, b.worldX, 0.04);
+        }
+
+        if (b.team === 'player' && hitCount >= 2) {
+          this.showTacticalToast(`CRUSHING HIT! (${hitCount}x Knockback)`);
+        }
+      }
+
+      updateTroops(dt) {
+        const dirForTeam = (team) => (team === 'player' ? 1 : -1);
+
+        for (let i = 0; i < this.troopPool.length; i++) {
+          const u = this.troopPool[i];
+          if (!u.active) continue;
+
+          if (u.hitFlashTime > 0) u.hitFlashTime = Math.max(0, u.hitFlashTime - dt);
+          if (u.attackAnimTime > 0) u.attackAnimTime = Math.max(0, u.attackAnimTime - dt);
+
+          // 1. Handle Knockback Velocity & Dust Puffs
+          if (Math.abs(u.knockbackVelZ) > 0.005) {
+            u.z = Phaser.Math.Clamp(u.z + u.knockbackVelZ * dt * 3.2, 0.04, 0.96);
+            u.knockbackVelZ *= Math.pow(0.04, dt); // Smooth friction decay
+            u.dustTimer -= dt;
+            if (u.dustTimer <= 0) {
+              u.dustTimer = 0.055;
+              this.spawnBurstParticles(u.worldX, u.z, 3, 0xd6d3d1, 2, 40);
+            }
+          } else {
+            u.knockbackVelZ = 0;
+          }
+
+          // 2. Handle Stun Duration
+          if (u.stunTime > 0) {
+            u.stunTime = Math.max(0, u.stunTime - dt);
+            continue;
+          }
+
+          // 3. Gently steer back toward assigned lane center X
+          const targetLaneX = LANE_X[u.lane];
+          u.worldX = Phaser.Math.Linear(u.worldX, targetLaneX, dt * 3.5);
+
+          // 4. Scan for opposing unit within melee engagement range in same/adjacent lane
+          const def = UNIT_DEFS[u.type];
+          let opponent = null;
+          let bestDistZ = def.meleeRangeZ;
+
+          for (let j = 0; j < this.troopPool.length; j++) {
+            const other = this.troopPool[j];
+            if (!other.active || other.team === u.team) continue;
+            if (Math.abs(other.worldX - u.worldX) > 0.26) continue;
+
+            const dz = (other.z - u.z) * dirForTeam(u.team);
+            if (dz >= -0.02 && dz <= bestDistZ) {
+              bestDistZ = dz;
+              opponent = other;
+            }
+          }
+
+          // 5. Combat State vs Advancing State
+          if (opponent) {
+            // Engage in Melee Combat!
+            u.attackTimer -= dt;
+            if (u.attackTimer <= 0) {
+              u.attackTimer = u.attackInterval;
+              u.attackAnimTime = 0.28; // Triggers weapon lunge & slash arc
+
+              opponent.hp -= u.damage;
+              opponent.hitFlashTime = 0.15;
+
+              // Golem slams apply mini-knockback even on melee!
+              if (u.type === 'golem') {
+                opponent.knockbackVelZ = dirForTeam(u.team) * 0.08 * opponent.knockbackMult;
+                this.spawnShockwave('ring', opponent.worldX, opponent.z, 4, u.team === 'player' ? 0x22d3ee : 0xf43f5e, 38, 0.28);
+              } else {
+                this.spawnShockwave('slash', (u.worldX + opponent.worldX) * 0.5, (u.z + opponent.z) * 0.5, 22, u.team === 'player' ? 0x7dd3fc : 0xfda4af, 26, 0.22, dirForTeam(u.team));
+              }
+
+              SoundFX.playMeleeHit(u.type === 'golem');
+              this.spawnFloatingText(opponent.worldX, opponent.z, 32, `-${u.damage}`, u.team === 'player' ? '#fde047' : '#fb7185');
+
+              if (opponent.hp <= 0) {
+                this.killTroop(opponent);
+              }
+            }
+          } else {
+            // March forward along lane!
+            u.walkPhase += dt * (u.type === 'scout' ? 16 : u.type === 'bruiser' ? 10 : 6);
+            u.z += dirForTeam(u.team) * u.speed * dt;
+
+            // Golem heavy footsteps emit subtle dust
+            if (u.type === 'golem' && Math.sin(u.walkPhase) > 0.92 && Math.random() < 0.35) {
+              this.spawnBurstParticles(u.worldX, u.z, 2, 0xa8a29e, 1, 50);
+            }
+
+            // Check if unit reached the enemy Gate!
+            if (u.team === 'player' && u.z >= 0.94) {
+              this.damageGate('enemy', u.gateDamage, u.worldX, 0.96);
+              u.active = false;
+            } else if (u.team === 'enemy' && u.z <= 0.06) {
+              this.damageGate('player', u.gateDamage, u.worldX, 0.04);
+              u.active = false;
+            }
+          }
+        }
+      }
+
+      killTroop(unit) {
+        unit.active = false;
+        const burstColor = unit.team === 'player' ? 0x38bdf8 : 0xf43f5e;
+        this.spawnBurstParticles(unit.worldX, unit.z, 16, burstColor, 10, 190);
+        this.spawnShockwave('ring', unit.worldX, unit.z, 4, burstColor, 30, 0.25);
+      }
+
+      damageGate(targetTeam, amount, worldX, z) {
+        if (!this.matchActive) return;
+        SoundFX.playGateHit();
+        TMA.hapticImpact('heavy');
+        this.cameras.main.shake(140, 0.006);
+
+        const color = targetTeam === 'enemy' ? 0x38bdf8 : 0xf43f5e;
+        this.spawnShockwave('ring', worldX, z, 18, color, 58, 0.38);
+        this.spawnBurstParticles(worldX, z, 20, 0xfbbf24, 12, 210);
+        this.spawnFloatingText(worldX, z, 46, `-${amount} GATE!`, '#facc15');
+
+        if (targetTeam === 'enemy') {
+          this.enemyGateHp = Math.max(0, this.enemyGateHp - amount);
+          this.enemyGateShake = 1.0;
+          this.updateHudElements();
+          if (this.enemyGateHp <= 0) {
+            this.endMatch(true, 'Enemy Gate Destroyed!');
+          }
+        } else {
+          this.playerGateHp = Math.max(0, this.playerGateHp - amount);
+          this.playerGateShake = 1.0;
+          this.updateHudElements();
+          if (this.playerGateHp <= 0) {
+            this.endMatch(false, 'Your Gate Fell!');
+          }
+        }
+      }
+
+      updateParticlesAndVfx(dt) {
+        for (let i = 0; i < this.particlePool.length; i++) {
+          const p = this.particlePool[i];
+          if (!p.active) continue;
+          p.life += dt;
+          if (p.life >= p.maxLife) {
+            p.active = false;
+            continue;
+          }
+          p.worldX += p.vx * dt;
+          p.z += p.vz * dt;
+          p.height = Math.max(0, p.height + p.vh * dt);
+          p.vh -= p.gravity * dt;
+          p.alpha = 1 - p.life / p.maxLife;
+        }
+
+        for (let i = 0; i < this.shockwavePool.length; i++) {
+          const s = this.shockwavePool[i];
+          if (!s.active) continue;
+          s.life += dt;
+          if (s.life >= s.maxLife) {
+            s.active = false;
+          }
+        }
+
+        for (let i = 0; i < this.floatingTextPool.length; i++) {
+          const f = this.floatingTextPool[i];
+          if (!f.active) continue;
+          f.life += dt;
+          if (f.life >= f.maxLife) {
+            f.active = false;
+            f.textObj.setVisible(false);
+            continue;
+          }
+          f.height += dt * 42;
+          const proj = this.persp.project(f.worldX, f.z, f.height);
+          f.textObj.setPosition(proj.x, proj.y);
+          f.textObj.setScale(Math.max(0.75, proj.scale));
+          f.textObj.setAlpha(1 - Math.pow(f.life / f.maxLife, 1.6));
+        }
+      }
+
+      /********************************************************************
+       * 10. MULTI-LAYERED 2.5D PROCEDURAL RENDERER (GATES, TROOPS, SLINGSHOTS)
+       ********************************************************************/
+      renderDynamicFrame() {
+        this.groundFxGfx.clear();
+        this.entitiesGfx.clear();
+        this.vfxOverlayGfx.clear();
+
+        // 1. Render Interactive Lane Deployment Holograms (When card is selected or dragged)
+        this.renderLaneDeployGuides(this.groundFxGfx);
+
+        // 2. Render AI Red Warning Target Reticle on Turf
+        if (this.ai.warningActive) {
+          this.renderAiWarningReticle(this.groundFxGfx);
+        }
+
+        // 3. Render Player Slingshot Target Reticle & Parabolic Dotted Arc
+        if (this.slingshot.isDragging && this.slingshot.pullDepth > 0.1) {
+          this.renderPlayerAimReticleAndArc(this.groundFxGfx, this.vfxOverlayGfx);
+        }
+
+        // 4. Render Ground Drop Shadows for All Active Troops & Airborne Boulders
+        this.renderGroundShadows(this.groundFxGfx);
+
+        // 5. Render Shockwave Rings
+        this.renderShockwaves(this.groundFxGfx, this.vfxOverlayGfx);
+
+        // 6. Render Flickering Stadium Torch Braziers along left/right stone walls
+        this.renderWallBraziers(this.vfxOverlayGfx);
+
+        // 7. Render Top Opponent Fortress Gate & AI Slingshot (z = 1.0)
+        this.renderFortressGate(this.entitiesGfx, 'enemy', 1.0, this.enemyGateShake);
+        this.renderTopAiSlingshot(this.entitiesGfx);
+
+        // 8. Depth-Sort All Active Troops & Boulders from Back (z=1) to Front (z=0)
+        const renderQueue = [];
+        for (let i = 0; i < this.troopPool.length; i++) {
+          if (this.troopPool[i].active) {
+            renderQueue.push({ kind: 'troop', z: this.troopPool[i].z, obj: this.troopPool[i] });
+          }
+        }
+        for (let i = 0; i < this.boulderPool.length; i++) {
+          if (this.boulderPool[i].active) {
+            renderQueue.push({ kind: 'boulder', z: this.boulderPool[i].z, obj: this.boulderPool[i] });
+          }
+        }
+        renderQueue.sort((a, b) => b.z - a.z);
+
+        for (let i = 0; i < renderQueue.length; i++) {
+          const item = renderQueue[i];
+          if (item.kind === 'troop') {
+            this.renderProceduralTroop(this.entitiesGfx, item.obj);
+          } else {
+            this.renderProceduralBoulder(this.entitiesGfx, item.obj);
+          }
+        }
+
+        // 9. Render Bottom Player Fortress Gate & 3D Y-Slingshot (z = 0.0)
+        this.renderFortressGate(this.entitiesGfx, 'player', 0.0, this.playerGateShake);
+        this.renderBottomPlayerSlingshot(this.entitiesGfx);
+
+        // 10. Render Pooled Particles
+        this.renderParticles(this.vfxOverlayGfx);
+      }
+
+      renderLaneDeployGuides(g) {
+        if (!this.deployState.selectedUnit) return;
+
+        for (let laneIdx = 0; laneIdx < 3; laneIdx++) {
+          const lx = LANE_X[laneIdx];
+          const isHovered = this.deployState.hoverLane === laneIdx;
+          const alpha = isHovered ? 0.38 : 0.16;
+          const borderAlpha = isHovered ? 0.9 : 0.45;
+
+          const pBL = this.persp.project(lx - 0.22, 0.05);
+          const pBR = this.persp.project(lx + 0.22, 0.05);
+          const pTR = this.persp.project(lx + 0.22, 0.42);
+          const pTL = this.persp.project(lx - 0.22, 0.42);
+
+          g.fillStyle(isHovered ? 0x38bdf8 : 0x34d399, alpha);
+          g.beginPath();
+          g.moveTo(pBL.x, pBL.y);
+          g.lineTo(pBR.x, pBR.y);
+          g.lineTo(pTR.x, pTR.y);
+          g.lineTo(pTL.x, pTL.y);
+          g.closePath();
+          g.fillPath();
+
+          g.lineStyle(2, isHovered ? 0x7dd3fc : 0x6ee7b7, borderAlpha);
+          g.strokePath();
+
+          // Spawn Point Circle Preview
+          const spawnP = this.persp.project(lx, 0.12);
+          g.lineStyle(2.5, 0xffffff, borderAlpha);
+          g.strokeCircle(spawnP.x, spawnP.y, 18 * spawnP.scale);
+        }
+      }
+
+      renderAiWarningReticle(g) {
+        const progress = Phaser.Math.Clamp(this.ai.warningElapsed / this.ai.warningDuration, 0, 1);
+        const p = this.persp.project(this.ai.aimWorldX, this.ai.aimZ, 0);
+        const rx = 44 * p.scale;
+        const ry = 22 * p.scale;
+
+        // Pulsing outer warning ring
+        const pulse = 1 + Math.sin(this.ambientTime * 18) * 0.08;
+        g.lineStyle(3 * p.scale, 0xf43f5e, 0.95);
+        g.strokeEllipse(p.x, p.y, rx * 2 * pulse, ry * 2 * pulse);
+
+        // Inner filling danger zone
+        g.fillStyle(0xe11d48, 0.22 + progress * 0.35);
+        g.fillEllipse(p.x, p.y, rx * 2 * progress, ry * 2 * progress);
+
+        // Crosshair ticks
+        g.lineStyle(2 * p.scale, 0xfecdd3, 0.85);
+        g.beginPath();
+        g.moveTo(p.x - rx * 0.6, p.y);
+        g.lineTo(p.x + rx * 0.6, p.y);
+        g.moveTo(p.x, p.y - ry * 0.6);
+        g.lineTo(p.x, p.y + ry * 0.6);
+        g.strokePath();
+      }
+
+      renderPlayerAimReticleAndArc(groundGfx, airGfx) {
+        const tx = this.slingshot.aimWorldX;
+        const tz = this.slingshot.aimZ;
+        const tp = this.persp.project(tx, tz, 0);
+        const rx = 50 * tp.scale;
+        const ry = 25 * tp.scale;
+
+        // Glowing Cyan/Gold Landing Reticle Ring on the green turf
+        groundGfx.fillStyle(0x38bdf8, 0.18);
+        groundGfx.fillEllipse(tp.x, tp.y, rx * 2, ry * 2);
+        groundGfx.lineStyle(3 * tp.scale, 0x38bdf8, 0.95);
+        groundGfx.strokeEllipse(tp.x, tp.y, rx * 2, ry * 2);
+
+        groundGfx.lineStyle(1.8 * tp.scale, 0xfef08a, 0.85);
+        groundGfx.strokeEllipse(tp.x, tp.y, rx * 1.15, ry * 1.15);
+
+        // Parabolic Dotted Trajectory Arc in 2.5D Space
+        const numDots = 15;
+        const peakH = 125 + this.slingshot.pullDepth * 95;
+        for (let i = 1; i <= numDots; i++) {
+          const t = i / numDots;
+          const wx = Phaser.Math.Linear(0, tx, t);
+          const wz = Phaser.Math.Linear(0, tz, t);
+          const h = 26 * (1 - t) + 4 * peakH * t * (1 - t);
+          const dp = this.persp.project(wx, wz, h);
+
+          const dotRadius = (4.5 - t * 1.8) * dp.scale;
+          airGfx.fillStyle(i % 2 === 0 ? 0xfef08a : 0x38bdf8, 0.9 - t * 0.25);
+          airGfx.fillCircle(dp.x, dp.y, Math.max(2, dotRadius));
+        }
+      }
+
+      renderGroundShadows(g) {
+        g.fillStyle(0x051409, 0.45);
+        for (let i = 0; i < this.troopPool.length; i++) {
+          const u = this.troopPool[i];
+          if (!u.active) continue;
+          const p = this.persp.project(u.worldX, u.z, 0);
+          const def = UNIT_DEFS[u.type];
+          const rw = def.radius * 1.75 * p.scale;
+          const rh = def.radius * 0.75 * p.scale;
+          g.fillEllipse(p.x, p.y + 2 * p.scale, rw, rh);
+        }
+
+        for (let i = 0; i < this.boulderPool.length; i++) {
+          const b = this.boulderPool[i];
+          if (!b.active) continue;
+          const p = this.persp.project(b.worldX, b.z, 0);
+          const heightFactor = Phaser.Math.Clamp(1 - b.height / 260, 0.35, 1);
+          g.fillEllipse(p.x, p.y, 26 * p.scale * heightFactor, 12 * p.scale * heightFactor);
+        }
+      }
+
+      renderWallBraziers(g) {
+        const brazierZ = [0.18, 0.42, 0.66, 0.88];
+        [-1.08, 1.08].forEach(wx => {
+          brazierZ.forEach((bz, idx) => {
+            const p = this.persp.project(wx, bz, 28);
+            const s = p.scale;
+            const flicker = Math.sin(this.ambientTime * 14 + idx * 2.1 + wx) * 2.5 * s;
+
+            // Iron Tripod Basin
+            g.fillStyle(0x1e293b, 1);
+            g.fillRect(p.x - 7 * s, p.y - 3 * s, 14 * s, 6 * s);
+
+            // Warm Amber Fire Glow Halo
+            g.fillStyle(0xf59e0b, 0.22);
+            g.fillCircle(p.x, p.y - 8 * s, 16 * s + flicker);
+
+            // Outer Orange Flame
+            g.fillStyle(0xf97316, 0.92);
+            g.fillTriangle(
+              p.x - 6 * s, p.y - 3 * s,
+              p.x + 6 * s, p.y - 3 * s,
+              p.x + flicker * 0.4, p.y - 19 * s - flicker
+            );
+
+            // Inner Bright Gold Flame Core
+            g.fillStyle(0xfef08a, 0.95);
+            g.fillTriangle(
+              p.x - 3 * s, p.y - 3 * s,
+              p.x + 3 * s, p.y - 3 * s,
+              p.x, p.y - 12 * s - flicker * 0.5
+            );
+          });
+        });
+      }
+
+      renderFortressGate(g, team, zPos, shakeAmount) {
+        const shakeX = shakeAmount > 0 ? Math.sin(this.ambientTime * 55) * 0.025 * shakeAmount : 0;
+        const isPlayer = team === 'player';
+        const bannerColor = isPlayer ? 0x0284c7 : 0xdc2626;
+        const bannerTrim = isPlayer ? 0x38bdf8 : 0xfca5a5;
+
+        // Twin Flanking Bastion Towers at worldX = -0.82 and +0.82
+        [-0.82, 0.82].forEach(tx => {
+          const pBase = this.persp.project(tx + shakeX, zPos, 0);
+          const s = pBase.scale;
+          const tw = 44 * s;
+          const th = 54 * s;
+
+          // Tower Stone Body
+          g.fillStyle(0x475569, 1);
+          g.fillRoundedRect(pBase.x - tw * 0.5, pBase.y - th, tw, th, 4 * s);
+          g.lineStyle(2 * s, 0x1e293b, 1);
+          g.strokeRoundedRect(pBase.x - tw * 0.5, pBase.y - th, tw, th, 4 * s);
+
+          // Tower Crenellations (Battlements)
+          for (let c = -1; c <= 1; c++) {
+            g.fillStyle(0x64748b, 1);
+            g.fillRect(pBase.x + c * 13 * s - 5 * s, pBase.y - th - 7 * s, 10 * s, 8 * s);
+          }
+
+          // Team Pennant Banner Hanging on Tower Front
+          const wave = Math.sin(this.ambientTime * 5 + tx) * 2 * s;
+          g.fillStyle(bannerColor, 1);
+          g.beginPath();
+          g.moveTo(pBase.x - 9 * s, pBase.y - th + 10 * s);
+          g.lineTo(pBase.x + 9 * s, pBase.y - th + 10 * s);
+          g.lineTo(pBase.x + 9 * s + wave, pBase.y - th + 34 * s);
+          g.lineTo(pBase.x + wave, pBase.y - th + 42 * s);
+          g.lineTo(pBase.x - 9 * s + wave, pBase.y - th + 34 * s);
+          g.closePath();
+          g.fillPath();
+          g.lineStyle(1.5 * s, bannerTrim, 1);
+          g.strokePath();
+        });
+
+        // Central Gatehouse Archway & Iron Portcullis (For Top Gate, draw full gatehouse; for Bottom Gate, draw low threshold wall so it never blocks troop view)
+        const cBase = this.persp.project(shakeX, zPos, 0);
+        const cs = cBase.scale;
+
+        if (!isPlayer) {
+          // Opponent Top Fortress Gatehouse
+          const gw = 190 * cs;
+          const gh = 46 * cs;
+          g.fillStyle(0x334155, 1);
+          g.fillRoundedRect(cBase.x - gw * 0.5, cBase.y - gh, gw, gh, 5 * cs);
+          g.lineStyle(2 * cs, 0x0f172a, 1);
+          g.strokeRoundedRect(cBase.x - gw * 0.5, cBase.y - gh, gw, gh, 5 * cs);
+
+          // Dark Archway & Iron Portcullis Bars
+          const archW = 110 * cs;
+          const archH = 32 * cs;
+          g.fillStyle(0x090d16, 1);
+          g.fillRoundedRect(cBase.x - archW * 0.5, cBase.y - archH, archW, archH, 6 * cs);
+
+          g.lineStyle(2 * cs, 0x64748b, 0.85);
+          for (let bar = -4; bar <= 4; bar++) {
+            const bx = cBase.x + bar * 11 * cs;
+            g.beginPath();
+            g.moveTo(bx, cBase.y - archH);
+            g.lineTo(bx, cBase.y);
+            g.strokePath();
+          }
+        } else {
+          // Player Bottom Fortress Sill & Royal Blue Threshold Banner
+          const gw = 210 * cs;
+          g.fillStyle(0x334155, 1);
+          g.fillRoundedRect(cBase.x - gw * 0.5, cBase.y - 10 * cs, gw, 16 * cs, 4 * cs);
+          g.lineStyle(2 * cs, 0x38bdf8, 0.7);
+          g.strokeRoundedRect(cBase.x - gw * 0.5, cBase.y - 10 * cs, gw, 16 * cs, 4 * cs);
+        }
+      }
+
+      renderBottomPlayerSlingshot(g) {
+        const base = this.persp.project(0, -0.02, 0);
+        const s = base.scale;
+        const forkTopY = base.y - 34 * s;
+        const leftForkX = base.x - 24 * s;
+        const rightForkX = base.x + 24 * s;
+
+        // 1. Stone Mounting Pedestal
+        g.fillStyle(0x475569, 1);
+        g.fillRoundedRect(base.x - 22 * s, base.y - 10 * s, 44 * s, 16 * s, 5 * s);
+        g.lineStyle(2 * s, 0x1e293b, 1);
+        g.strokeRoundedRect(base.x - 22 * s, base.y - 10 * s, 44 * s, 16 * s, 5 * s);
+
+        // 2. Carved Hardwood Y-Frame & Iron Brackets
+        g.lineStyle(9 * s, 0x78350f, 1);
+        g.beginPath();
+        g.moveTo(base.x, base.y - 2 * s);
+        g.lineTo(base.x, base.y - 18 * s);
+        g.lineTo(leftForkX, forkTopY);
+        g.moveTo(base.x, base.y - 18 * s);
+        g.lineTo(rightForkX, forkTopY);
+        g.strokePath();
+
+        // Wood Highlight Inner Stroke
+        g.lineStyle(3 * s, 0xb45309, 1);
+        g.beginPath();
+        g.moveTo(leftForkX + 2 * s, forkTopY);
+        g.lineTo(base.x, base.y - 18 * s);
+        g.lineTo(rightForkX - 2 * s, forkTopY);
+        g.strokePath();
+
+        // Iron Fork Tips
+        g.fillStyle(0x38bdf8, 1);
+        g.fillCircle(leftForkX, forkTopY, 5 * s);
+        g.fillCircle(rightForkX, forkTopY, 5 * s);
+
+        // 3. Elastic Bands & Leather Pouch with Cradled Stone
+        let pouchX = base.x;
+        let pouchY = forkTopY + 6 * s;
+
+        if (this.slingshot.isDragging) {
+          pouchX = base.x + this.slingshot.pullX * 52 * s;
+          pouchY = forkTopY + 10 * s + this.slingshot.pullDepth * 48 * s;
+        }
+
+        const bandColor = this.slingshot.isDragging && this.slingshot.pullDepth > 0.65 ? 0xfacc15 : 0x38bdf8;
+        g.lineStyle(3.5 * s, bandColor, 0.95);
+        g.beginPath();
+        g.moveTo(leftForkX, forkTopY);
+        g.lineTo(pouchX - 6 * s, pouchY);
+        g.moveTo(rightForkX, forkTopY);
+        g.lineTo(pouchX + 6 * s, pouchY);
+        g.strokePath();
+
+        // Cradled Boulder inside Pouch (if ready to fire)
+        if (this.slingshot.cooldown <= 0) {
+          g.fillStyle(0x94a3b8, 1);
+          g.fillCircle(pouchX, pouchY - 2 * s, 10 * s);
+          g.fillStyle(0xe2e8f0, 0.8);
+          g.fillCircle(pouchX - 3 * s, pouchY - 5 * s, 4 * s);
+        }
+
+        // Leather Pouch Strap
+        g.fillStyle(0x451a03, 1);
+        g.fillRoundedRect(pouchX - 11 * s, pouchY - 4 * s, 22 * s, 9 * s, 4 * s);
+      }
+
+      renderTopAiSlingshot(g) {
+        const base = this.persp.project(0, 1.01, 14);
+        const s = base.scale;
+        const forkTopY = base.y - 24 * s;
+        const leftForkX = base.x - 18 * s;
+        const rightForkX = base.x + 18 * s;
+
+        // Y-Shaped Iron & Darkwood Frame on Enemy Gate Roof
+        g.lineStyle(7 * s, 0x451a03, 1);
+        g.beginPath();
+        g.moveTo(base.x, base.y);
+        g.lineTo(base.x, base.y - 12 * s);
+        g.lineTo(leftForkX, forkTopY);
+        g.moveTo(base.x, base.y - 12 * s);
+        g.lineTo(rightForkX, forkTopY);
+        g.strokePath();
+
+        // AI Elastic Pull Animation when warning is active
+        let pouchX = base.x;
+        let pouchY = forkTopY + 3 * s;
+        if (this.ai.warningActive) {
+          const pullT = Phaser.Math.Clamp(this.ai.warningElapsed / this.ai.warningDuration, 0, 1);
+          pouchX = base.x - this.ai.aimWorldX * 16 * s * pullT;
+          pouchY = forkTopY - 18 * s * pullT; // Pulls backward (up screen)
+        }
+
+        g.lineStyle(2.5 * s, 0xf43f5e, 0.9);
+        g.beginPath();
+        g.moveTo(leftForkX, forkTopY);
+        g.lineTo(pouchX, pouchY);
+        g.lineTo(rightForkX, forkTopY);
+        g.strokePath();
+
+        if (this.ai.warningActive) {
+          g.fillStyle(0xfda4af, 1);
+          g.fillCircle(pouchX, pouchY, 7 * s);
+        }
+      }
+
+      renderProceduralBoulder(g, b) {
+        const p = this.persp.project(b.worldX, b.z, b.height);
+        const r = 13 * p.scale;
+
+        // Glowing Aura
+        const auraColor = b.team === 'player' ? 0x38bdf8 : 0xf43f5e;
+        g.fillStyle(auraColor, 0.35);
+        g.fillCircle(p.x, p.y, r * 1.35);
+
+        // Chiseled Stone Body
+        g.fillStyle(0x64748b, 1);
+        g.fillCircle(p.x, p.y, r);
+
+        // Faceted Highlight & Spinning Rune Seam
+        const hx = p.x + Math.cos(b.rotation) * r * 0.35;
+        const hy = p.y + Math.sin(b.rotation) * r * 0.35;
+        g.fillStyle(0xcbd5e1, 0.9);
+        g.fillCircle(hx, hy, r * 0.45);
+
+        g.lineStyle(2 * p.scale, auraColor, 0.95);
+        g.strokeCircle(p.x, p.y, r * 0.72);
+      }
+
+      /********************************************************************
+       * 11. HIGH-CRAFT PROCEDURAL TROOP CHARACTERS (SCOUT, BRUISER, GOLEM)
+       ********************************************************************/
+      renderProceduralTroop(g, u) {
+        const isPlayer = u.team === 'player';
+        const bounce = Math.abs(Math.sin(u.walkPhase)) * (u.type === 'scout' ? 5 : u.type === 'bruiser' ? 3.5 : 2.5);
+        const p = this.persp.project(u.worldX, u.z, bounce);
+
+        // Squash-and-stretch on damage hit
+        const hitStretch = u.hitFlashTime > 0 ? 1.18 : 1.0;
+        const s = p.scale * hitStretch;
+
+        // Lunge offset during attack animation
+        const lungeDir = isPlayer ? -1 : 1; // Player troops march UP screen (-Y), Enemy troops march DOWN screen (+Y)
+        const lungeY = u.attackAnimTime > 0 ? Math.sin((u.attackAnimTime / 0.28) * Math.PI) * 10 * s * lungeDir : 0;
+
+        const cx = p.x;
+        const cy = p.y + lungeY;
+
+        const teamPrimary = isPlayer ? 0x0284c7 : 0xe11d48;
+        const teamBright = isPlayer ? 0x38bdf8 : 0xfb7185;
+        const teamDark = isPlayer ? 0x0369a1 : 0x9f1239;
+        const flashWhite = u.hitFlashTime > 0;
+
+        if (u.type === 'scout') {
+          this.drawScoutCharacter(g, cx, cy, s, u, isPlayer, teamPrimary, teamBright, flashWhite);
+        } else if (u.type === 'bruiser') {
+          this.drawBruiserCharacter(g, cx, cy, s, u, isPlayer, teamPrimary, teamBright, teamDark, flashWhite);
+        } else {
+          this.drawGolemCharacter(g, cx, cy, s, u, isPlayer, teamPrimary, teamBright, flashWhite);
+        }
+
+        // Orbiting Yellow Stun Stars when stunned by Slingshot Boulder
+        if (u.stunTime > 0) {
+          const def = UNIT_DEFS[u.type];
+          const starY = cy - (def.heightOffset + 8) * s;
+          for (let k = 0; k < 3; k++) {
+            const angle = this.ambientTime * 8 + (k * Math.PI * 2) / 3;
+            const sx = cx + Math.cos(angle) * 14 * s;
+            const sy = starY + Math.sin(angle) * 5 * s;
+            g.fillStyle(0xfacc15, 1);
+            g.fillCircle(sx, sy, 3.2 * s);
+          }
+        }
+
+        // Crisp Floating HP Bar above Unit
+        this.drawUnitHealthBar(g, cx, cy, s, u, isPlayer);
+      }
+
+      drawScoutCharacter(g, cx, cy, s, u, isPlayer, teamPrimary, teamBright, flashWhite) {
+        const stride = Math.sin(u.walkPhase) * 5 * s;
+        const capeWave = Math.cos(u.walkPhase * 0.8) * 6 * s;
+
+        // 1. Speed Wind-Trail Streaks
+        g.lineStyle(1.5 * s, teamBright, 0.35);
+        g.beginPath();
+        g.moveTo(cx - 8 * s, cy - 10 * s);
+        g.lineTo(cx - 14 * s, cy + (isPlayer ? 12 : -12) * s);
+        g.strokePath();
+
+        // 2. Nimble Boots (Alternating Stride)
+        g.fillStyle(0x0f172a, 1);
+        g.fillCircle(cx - 5 * s, cy - 3 * s + stride, 3.5 * s);
+        g.fillCircle(cx + 5 * s, cy - 3 * s - stride, 3.5 * s);
+
+        // 3. Flowing Team Scarf / Cloak Tail
+        g.fillStyle(flashWhite ? 0xffffff : teamPrimary, 1);
+        g.beginPath();
+        g.moveTo(cx - 7 * s, cy - 18 * s);
+        g.lineTo(cx + 7 * s, cy - 18 * s);
+        g.lineTo(cx + 11 * s + capeWave, cy - 4 * s);
+        g.lineTo(cx - 11 * s + capeWave, cy - 4 * s);
+        g.closePath();
+        g.fillPath();
+
+        // 4. Lean Hooded Ranger Torso
+        g.fillStyle(flashWhite ? 0xffffff : 0x1e293b, 1);
+        g.fillRoundedRect(cx - 8 * s, cy - 22 * s, 16 * s, 15 * s, 4 * s);
+        g.lineStyle(1.5 * s, teamBright, 0.9);
+        g.strokeRoundedRect(cx - 8 * s, cy - 22 * s, 16 * s, 15 * s, 4 * s);
+
+        // 5. Pointed Assassin Hood & Glowing Eyes
+        g.fillStyle(flashWhite ? 0xffffff : 0x0f172a, 1);
+        g.fillTriangle(cx - 9 * s, cy - 19 * s, cx + 9 * s, cy - 19 * s, cx, cy - 33 * s);
+        g.lineStyle(1.5 * s, teamBright, 1);
+        g.strokeTriangle(cx - 9 * s, cy - 19 * s, cx + 9 * s, cy - 19 * s, cx, cy - 33 * s);
+
+        if (!isPlayer) {
+          g.fillStyle(teamBright, 1);
+          g.fillCircle(cx - 3 * s, cy - 22 * s, 1.8 * s);
+          g.fillCircle(cx + 3 * s, cy - 22 * s, 1.8 * s);
+        }
+
+        // 6. Dual Glowing Daggers (Swing inward on attack)
+        const swing = u.attackAnimTime > 0 ? 8 * s : 0;
+        g.fillStyle(0x67e8f9, 1);
+        // Left Dagger
+        g.fillTriangle(cx - 10 * s, cy - 14 * s, cx - 18 * s + swing, cy - 24 * s, cx - 13 * s, cy - 10 * s);
+        // Right Dagger
+        g.fillTriangle(cx + 10 * s, cy - 14 * s, cx + 18 * s - swing, cy - 24 * s, cx + 13 * s, cy - 10 * s);
+      }
+
+      drawBruiserCharacter(g, cx, cy, s, u, isPlayer, teamPrimary, teamBright, teamDark, flashWhite) {
+        const stride = Math.sin(u.walkPhase) * 4 * s;
+
+        // 1. Armored Greaves / Sabatons
+        g.fillStyle(0x334155, 1);
+        g.fillRoundedRect(cx - 8 * s, cy - 6 * s + stride, 6 * s, 6 * s, 2 * s);
+        g.fillRoundedRect(cx + 2 * s, cy - 6 * s - stride, 6 * s, 6 * s, 2 * s);
+
+        // 2. Royal Battle Cape
+        g.fillStyle(flashWhite ? 0xffffff : teamDark, 1);
+        g.fillRoundedRect(cx - 11 * s, cy - 25 * s, 22 * s, 18 * s, 3 * s);
+
+        // 3. Heavy Steel Breastplate & Pauldrons
+        g.fillStyle(flashWhite ? 0xffffff : 0x64748b, 1);
+        g.fillRoundedRect(cx - 11 * s, cy - 26 * s, 22 * s, 18 * s, 5 * s);
+        g.lineStyle(2 * s, 0x1e293b, 1);
+        g.strokeRoundedRect(cx - 11 * s, cy - 26 * s, 22 * s, 18 * s, 5 * s);
+
+        // Team Tabard Stripe on Chest
+        g.fillStyle(teamPrimary, 1);
+        g.fillRect(cx - 4 * s, cy - 25 * s, 8 * s, 16 * s);
+
+        // 4. Horned & Plumed Vanguard Helmet
+        g.fillStyle(flashWhite ? 0xffffff : 0x94a3b8, 1);
+        g.fillRoundedRect(cx - 8 * s, cy - 37 * s, 16 * s, 13 * s, 4 * s);
+        g.lineStyle(1.5 * s, 0x0f172a, 1);
+        g.strokeRoundedRect(cx - 8 * s, cy - 37 * s, 16 * s, 13 * s, 4 * s);
+
+        // Helmet Horns
+        g.fillStyle(0xf8fafc, 1);
+        g.fillTriangle(cx - 8 * s, cy - 32 * s, cx - 16 * s, cy - 41 * s, cx - 6 * s, cy - 36 * s);
+        g.fillTriangle(cx + 8 * s, cy - 32 * s, cx + 16 * s, cy - 41 * s, cx + 6 * s, cy - 36 * s);
+
+        // Helmet Crest Plume
+        g.fillStyle(teamBright, 1);
+        g.fillEllipse(cx, cy - 40 * s, 7 * s, 8 * s);
+
+        // 5. Reinforced Kite Shield (Left Arm)
+        g.fillStyle(teamPrimary, 1);
+        g.fillRoundedRect(cx - 17 * s, cy - 25 * s, 10 * s, 15 * s, 3 * s);
+        g.lineStyle(2 * s, 0xe2e8f0, 1);
+        g.strokeRoundedRect(cx - 17 * s, cy - 25 * s, 10 * s, 15 * s, 3 * s);
+
+        // 6. Heavy Broadsword (Right Arm - Cleaves on attack)
+        const cleaveAngle = u.attackAnimTime > 0 ? 12 * s : 0;
+        g.lineStyle(3.5 * s, 0xf1f5f9, 1);
+        g.beginPath();
+        g.moveTo(cx + 13 * s, cy - 18 * s);
+        g.lineTo(cx + 18 * s - cleaveAngle, cy - 39 * s + cleaveAngle * 0.5);
+        g.strokePath();
+        // Golden Crossguard
+        g.lineStyle(2.5 * s, 0xfacc15, 1);
+        g.beginPath();
+        g.moveTo(cx + 9 * s, cy - 21 * s);
+        g.lineTo(cx + 17 * s, cy - 19 * s);
+        g.strokePath();
+      }
+
+      drawGolemCharacter(g, cx, cy, s, u, isPlayer, teamPrimary, teamBright, flashWhite) {
+        const stomp = Math.sin(u.walkPhase) * 3.5 * s;
+        const slamOffset = u.attackAnimTime > 0 ? Math.sin((u.attackAnimTime / 0.28) * Math.PI) * 14 * s : 0;
+
+        // 1. Massive Pillar Stone Legs
+        g.fillStyle(0x334155, 1);
+        g.fillRoundedRect(cx - 14 * s, cy - 10 * s + stomp, 10 * s, 10 * s, 3 * s);
+        g.fillRoundedRect(cx + 4 * s, cy - 10 * s - stomp, 10 * s, 10 * s, 3 * s);
+
+        // 2. Crystal Spikes Erupting from Shoulders
+        g.fillStyle(teamBright, 0.95);
+        g.fillTriangle(cx - 14 * s, cy - 34 * s, cx - 23 * s, cy - 48 * s, cx - 7 * s, cy - 39 * s);
+        g.fillTriangle(cx + 14 * s, cy - 34 * s, cx + 23 * s, cy - 48 * s, cx + 7 * s, cy - 39 * s);
+
+        // 3. Craggy Granite Colossus Torso
+        g.fillStyle(flashWhite ? 0xffffff : 0x475569, 1);
+        g.fillRoundedRect(cx - 18 * s, cy - 38 * s, 36 * s, 29 * s, 7 * s);
+        g.lineStyle(2.5 * s, 0x1e293b, 1);
+        g.strokeRoundedRect(cx - 18 * s, cy - 38 * s, 36 * s, 29 * s, 7 * s);
+
+        // 4. Glowing Cyan/Magma Rune Cracks Across Torso
+        g.lineStyle(2.5 * s, teamBright, 1);
+        g.beginPath();
+        g.moveTo(cx, cy - 34 * s);
+        g.lineTo(cx - 6 * s, cy - 25 * s);
+        g.lineTo(cx + 5 * s, cy - 19 * s);
+        g.lineTo(cx - 2 * s, cy - 12 * s);
+        g.strokePath();
+
+        // 5. Sunken Monolith Head & Glowing Rune Eyes
+        g.fillStyle(flashWhite ? 0xffffff : 0x334155, 1);
+        g.fillRoundedRect(cx - 10 * s, cy - 47 * s, 20 * s, 12 * s, 3 * s);
+        g.fillStyle(teamBright, 1);
+        g.fillCircle(cx - 4 * s, cy - 41 * s, 2.5 * s);
+        g.fillCircle(cx + 4 * s, cy - 41 * s, 2.5 * s);
+
+        // 6. Towering Armored Boulder Fists (Raise & Slam on Attack)
+        const fistY = cy - 22 * s - slamOffset;
+        g.fillStyle(flashWhite ? 0xffffff : 0x64748b, 1);
+        g.fillCircle(cx - 21 * s, fistY, 8.5 * s);
+        g.fillCircle(cx + 21 * s, fistY, 8.5 * s);
+        g.lineStyle(2 * s, teamBright, 0.85);
+        g.strokeCircle(cx - 21 * s, fistY, 8.5 * s);
+        g.strokeCircle(cx + 21 * s, fistY, 8.5 * s);
+      }
+
+      drawUnitHealthBar(g, cx, cy, s, u, isPlayer) {
+        const def = UNIT_DEFS[u.type];
+        const barW = (u.type === 'golem' ? 38 : u.type === 'bruiser' ? 28 : 22) * s;
+        const barH = 4.5 * s;
+        const barX = cx - barW * 0.5;
+        const barY = cy - (def.heightOffset + 12) * s;
+
+        const pct = Phaser.Math.Clamp(u.hp / u.maxHp, 0, 1);
+
+        g.fillStyle(0x090d16, 0.85);
+        g.fillRoundedRect(barX - 1, barY - 1, barW + 2, barH + 2, 2);
+
+        const fillColor = isPlayer ? 0x38bdf8 : 0xf43f5e;
+        g.fillStyle(fillColor, 1);
+        g.fillRoundedRect(barX, barY, Math.max(2, barW * pct), barH, 1.5);
+      }
+
+      renderShockwaves(groundGfx, airGfx) {
+        for (let i = 0; i < this.shockwavePool.length; i++) {
+          const s = this.shockwavePool[i];
+          if (!s.active) continue;
+          const progress = s.life / s.maxLife;
+          const alpha = 1 - progress;
+          const p = this.persp.project(s.worldX, s.z, s.height);
+
+          if (s.kind === 'ring') {
+            const rx = s.maxRadius * (0.25 + progress * 0.75) * p.scale;
+            const ry = rx * 0.5;
+            groundGfx.lineStyle(3.5 * (1 - progress * 0.6) * p.scale, s.color, alpha);
+            groundGfx.strokeEllipse(p.x, p.y, rx * 2, ry * 2);
+          } else {
+            // Crescent Sword Slash Arc
+            const r = s.maxRadius * p.scale;
+            airGfx.lineStyle(4 * (1 - progress * 0.5) * p.scale, s.color, alpha);
+            airGfx.beginPath();
+            airGfx.arc(p.x, p.y, r, -0.8 * s.dir, 0.9 * s.dir, false);
+            airGfx.strokePath();
+          }
+        }
+      }
+
+      renderParticles(g) {
+        for (let i = 0; i < this.particlePool.length; i++) {
+          const p = this.particlePool[i];
+          if (!p.active) continue;
+          const proj = this.persp.project(p.worldX, p.z, p.height);
+          g.fillStyle(p.color, p.alpha);
+          g.fillCircle(proj.x, proj.y, Math.max(1.5, p.size * proj.scale));
+        }
+      }
+
+      /********************************************************************
+       * 12. DOM HUD SYNCHRONIZATION & MATCH LIFECYCLE
+       ********************************************************************/
+      updateHudElements(isDoubleElixir = false) {
+        // Gate HP Bars
+        const pPct = Math.max(0, (this.playerGateHp / this.maxGateHp) * 100);
+        const ePct = Math.max(0, (this.enemyGateHp / this.maxGateHp) * 100);
+
+        const pFill = document.getElementById('player-hp-fill');
+        const eFill = document.getElementById('enemy-hp-fill');
+        const pText = document.getElementById('player-hp-text');
+        const eText = document.getElementById('enemy-hp-text');
+
+        if (pFill) pFill.style.width = `${pPct}%`;
+        if (eFill) eFill.style.width = `${ePct}%`;
+        if (pText) pText.textContent = `${Math.ceil(this.playerGateHp)} / ${this.maxGateHp}`;
+        if (eText) eText.textContent = `${Math.ceil(this.enemyGateHp)} / ${this.maxGateHp}`;
+
+        // Match Timer
+        const totalSecs = Math.ceil(this.matchTimeLeft);
+        const mins = String(Math.floor(totalSecs / 60)).padStart(2, '0');
+        const secs = String(totalSecs % 60).padStart(2, '0');
+        const timerEl = document.getElementById('match-timer-text');
+        if (timerEl) {
+          timerEl.textContent = `${mins}:${secs}`;
+          timerEl.classList.toggle('text-rose-400', totalSecs <= 30);
+        }
+
+        const badgeEl = document.getElementById('elixir-rate-badge');
+        if (badgeEl) badgeEl.classList.toggle('hidden', !isDoubleElixir);
+
+        // Elixir Bar & Pill
+        const wholeElixir = Math.floor(this.elixir);
+        const elixirPct = (this.elixir / this.maxElixir) * 100;
+        const countEl = document.getElementById('elixir-count-text');
+        const exactEl = document.getElementById('elixir-Exact-text');
+        const barEl = document.getElementById('elixir-bar-fill');
+
+        if (countEl) countEl.textContent = wholeElixir;
+        if (exactEl) exactEl.textContent = `${this.elixir.toFixed(1)} / 10`;
+        if (barEl) barEl.style.width = `${elixirPct}%`;
+
+        // Troop Card Affordability States
+        document.querySelectorAll('.troop-card').forEach(card => {
+          const uType = card.getAttribute('data-unit');
+          const cost = UNIT_DEFS[uType]?.cost || 0;
+          const canAfford = this.elixir >= cost;
+          card.classList.toggle('disabled-card', !canAfford);
+          card.classList.toggle('ready-card', canAfford);
+        });
+      }
+
+      startNewMatch(difficulty = 'normal') {
+        this.aiDifficulty = difficulty;
+        const enemyNameEl = document.getElementById('enemy-name-label');
+        if (enemyNameEl) {
+          enemyNameEl.textContent = difficulty === 'veteran' ? 'Grand Warlord AI' : 'Dread Warlord AI';
+        }
+        this.resetBattleState();
+        this.matchActive = true;
+        this.showTacticalToast('Battle Started! Drag Slingshot Down!');
+      }
+
+      endMatch(playerWon, reasonText) {
+        if (!this.matchActive) return;
+        this.matchActive = false;
+        this.clearCardSelection();
+
+        TMA.hapticNotification(playerWon ? 'success' : 'error');
+        SoundFX.playFanfare(playerWon);
+
+        const modal = document.getElementById('gameover-modal');
+        const badge = document.getElementById('result-badge');
+        const title = document.getElementById('result-title');
+        const subtitle = document.getElementById('result-subtitle');
+
+        if (badge) badge.textContent = reasonText;
+        if (title) {
+          title.textContent = playerWon ? 'VICTORY!' : 'DEFEAT';
+          title.className = `font-display text-3xl tracking-wide mb-1 ${playerWon ? 'text-emerald-400' : 'text-rose-400'}`;
+        }
+        if (subtitle) {
+          subtitle.textContent = playerWon
+            ? `Glorious triumph, ${TMA.userName}! Your slingshot mastery shattered the enemy lines.`
+            : 'The enemy breached your gate! Adjust your lane timing and strike back.';
+        }
+
+        document.getElementById('stat-player-hp').textContent = Math.ceil(this.playerGateHp);
+        document.getElementById('stat-enemy-hp').textContent = Math.ceil(this.enemyGateHp);
+        document.getElementById('stat-stones-fired').textContent = this.stats.stonesFired;
+        document.getElementById('stat-troops-spawned').textContent = this.stats.troopsSpawned;
+
+        if (modal) modal.classList.remove('hidden');
+      }
+    }
+
+    /********************************************************************
+     * 13. BOOTSTRAP PHASER 3 ENGINE & WIRE UI OVERLAY CONTROLS
+     ********************************************************************/
+    window.addEventListener('load', () => {
+      TMA.init();
+
+      // Strictly cap devicePixelRatio at 1.5 max for low-end mobile GPU safety
+      const safeDPR = Math.min(window.devicePixelRatio || 1, 1.5);
+      const container = document.getElementById('phaser-container');
+
+      const config = {
+        type: Phaser.AUTO,
+        parent: 'phaser-container',
+        width: container.clientWidth || 390,
+        height: container.clientHeight || 780,
+        resolution: safeDPR,
+        backgroundColor: '#164e24',
+        antialias: true,
+        powerPreference: 'high-performance',
+        scale: {
+          mode: Phaser.Scale.RESIZE,
+          autoCenter: Phaser.Scale.CENTER_BOTH
+        },
+        scene: [ArenaBattleScene]
+      };
+
+      const game = new Phaser.Game(config);
+      let selectedDiff = 'normal';
+
+      // Difficulty Selector Buttons
+      document.querySelectorAll('.diff-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedDiff = btn.getAttribute('data-diff');
+          TMA.hapticImpact('light');
+          document.querySelectorAll('.diff-btn').forEach(b => {
+            const active = b.getAttribute('data-diff') === selectedDiff;
+            b.className = active
+              ? 'diff-btn py-2 px-3 rounded-xl font-tactical font-bold text-xs border-2 border-emerald-400 bg-emerald-950/60 text-emerald-200 shadow transition'
+              : 'diff-btn py-2 px-3 rounded-xl font-tactical font-bold text-xs border-2 border-slate-700 bg-slate-900/60 text-slate-400 hover:text-white transition';
+          });
+        });
+      });
+
+      // Start Match Button
+      document.getElementById('btn-start-match').addEventListener('click', () => {
+        SoundFX.ensureContext();
+        TMA.hapticImpact('medium');
+        document.getElementById('start-modal').classList.add('hidden');
+        const scene = game.scene.getScene('ArenaBattleScene');
+        if (scene) scene.startNewMatch(selectedDiff);
+      });
+
+      // Play Again Button
+      document.getElementById('btn-play-again').addEventListener('click', () => {
+        TMA.hapticImpact('medium');
+        document.getElementById('gameover-modal').classList.add('hidden');
+        const scene = game.scene.getScene('ArenaBattleScene');
+        if (scene) scene.startNewMatch(selectedDiff);
+      });
+
+      // Audio Mute/Unmute Toggle
+      document.getElementById('btn-audio-toggle').addEventListener('click', () => {
+        SoundFX.muted = !SoundFX.muted;
+        document.getElementById('icon-sound-on').classList.toggle('hidden', SoundFX.muted);
+        document.getElementById('icon-sound-off').classList.toggle('hidden', !SoundFX.muted);
+        TMA.hapticImpact('light');
+      });
+    });
+  </script>
+</body>
+</html>
